@@ -1,0 +1,120 @@
+"""The four sync libraries (DDG, PyMuPDF, Wikipedia, yfinance) must run off the event loop thread."""
+import sys
+import threading
+import types
+
+import pytest
+
+from research_agent.agent import tools
+
+
+@pytest.fixture(autouse=True)
+def no_cache(monkeypatch):
+    async def miss(*a, **k):
+        return None
+
+    monkeypatch.setattr(tools, "cache_get", miss)
+    monkeypatch.setattr(tools, "cache_set", miss)
+
+
+def _recorder():
+    seen = []
+    return seen, lambda: seen.append(threading.get_ident())
+
+
+def _fake_module(monkeypatch, name, **attrs):
+    monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(**attrs))
+
+
+async def test_ddg_runs_in_thread(monkeypatch):
+    seen, mark = _recorder()
+
+    class DDGS:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def text(self, q, max_results):
+            mark()
+            return [{"title": "T", "body": "B", "href": "https://x.test"}]
+
+    monkeypatch.setattr(tools.settings, "EXA_API_KEY", "")
+    monkeypatch.setattr(tools.settings, "TAVILY_API_KEY", "")
+    _fake_module(monkeypatch, "duckduckgo_search", DDGS=DDGS)
+    out = await tools.web_search.coroutine("q")
+    assert "https://x.test" in out
+    assert seen and seen[0] != threading.get_ident()
+
+
+async def test_pdf_parse_runs_in_thread(monkeypatch):
+    seen, mark = _recorder()
+
+    class Doc:
+        def __enter__(self):
+            mark()
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def __iter__(self):
+            return iter([types.SimpleNamespace(get_text=lambda: "pdf text")])
+
+    async def public(url):
+        return "93.184.215.14"
+
+    async def body(url):
+        return b"%PDF-"
+
+    class NoJina:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            raise RuntimeError("jina down")
+
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr(tools, "resolve_public", public)
+    monkeypatch.setattr(tools, "safe_get", body)
+    monkeypatch.setattr(tools.httpx, "AsyncClient", NoJina)
+    _fake_module(monkeypatch, "fitz", open=lambda **k: Doc())
+    assert await tools.read_webpage.coroutine("https://example.test/a.pdf") == "pdf text"
+    assert seen and seen[0] != threading.get_ident()
+
+
+async def test_wikipedia_runs_in_thread(monkeypatch):
+    seen, mark = _recorder()
+
+    class Wiki:
+        def __init__(self, **k):
+            pass
+
+        def page(self, q):
+            mark()
+            return types.SimpleNamespace(exists=lambda: True, summary="wiki summary")
+
+    _fake_module(monkeypatch, "wikipediaapi", Wikipedia=Wiki)
+    assert await tools.wiki_search.coroutine("q") == "wiki summary"
+    assert seen and seen[0] != threading.get_ident()
+
+
+async def test_yfinance_runs_in_thread(monkeypatch):
+    seen, mark = _recorder()
+
+    class Ticker:
+        def __init__(self, sym):
+            self.sym = sym
+
+        @property
+        def info(self):
+            mark()
+            return {"regularMarketPrice": 100.0, "currency": "USD", "shortName": "Acme"}
+
+    _fake_module(monkeypatch, "yfinance", Ticker=Ticker)
+    monkeypatch.setattr(tools, "_build_stock_result", lambda sym, info: ("S", "R") if info else None)
+    assert await tools.get_stock_price.coroutine("ACME") == "S\nR"
+    assert seen and seen[0] != threading.get_ident()

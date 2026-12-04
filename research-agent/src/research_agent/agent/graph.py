@@ -113,13 +113,10 @@ def _build_model() -> ChatOpenAI:
             base_url=settings.OPENROUTER_BASE_URL,
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=4096,
-            model_kwargs={
-                "parallel_tool_calls": True,
-                "extra_body": {"cache_control": {"type": "ephemeral"}},
-            },
+            model_kwargs={"parallel_tool_calls": True},
         )
 
-    if settings.OPENAI_API_KEY:
+    if settings.OPENAI_API_KEY and settings.ALLOW_PAID_MODELS:
         logger.info("Using OpenAI fallback model: %s", settings.OPENAI_MODEL)
         return ChatOpenAI(
             model=settings.OPENAI_MODEL,
@@ -130,5 +127,5 @@ def _build_model() -> ChatOpenAI:
         )
 
     raise RuntimeError(
-        "No LLM API key configured. Set OPENROUTER_API_KEY or OPENAI_API_KEY in .env"
+        "No LLM configured. Set OPENROUTER_API_KEY (free models work), or OPENAI_API_KEY with ALLOW_PAID_MODELS=true"
     )

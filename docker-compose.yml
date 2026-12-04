@@ -51,6 +51,9 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
       PORT: 8004
+      # $0 guard: overrides any model in research-agent/.env. Paid needs ALLOW_PAID_MODELS=true in root .env.
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}
+      ALLOW_PAID_MODELS: ${ALLOW_PAID_MODELS:-false}
       HOME: /tmp  # libraries (yfinance) write caches under $HOME
     ports:
       - "127.0.0.1:8004:8004"
@@ -78,6 +81,14 @@ services:
       # Trust X-Forwarded-For only from the reverse proxy, so rate limits see real client IPs.
       # Dev has no proxy. Prod (M5) sets this to Caddy's address; never "*" (lets clients fake IPs).
       FORWARDED_ALLOW_IPS: 127.0.0.1
+      # Dev mail goes to Mailpit (http://127.0.0.1:8025). Prod sets a real SMTP relay (M5).
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-Lumen <no-reply@localhost>}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -87,6 +98,14 @@ services:
         condition: service_healthy
       research-agent:
         condition: service_healthy
+
+  # Dev-only mail catcher: nothing leaves this machine. Web UI on 127.0.0.1:8025.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: lumen-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   postgres_data:

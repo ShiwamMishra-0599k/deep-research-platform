@@ -1,5 +1,7 @@
 """Redis-backed rate limits, cost caps and token revocation. Fails closed if Redis is down."""
+import hashlib
 import logging
+import secrets
 import time
 
 import redis
@@ -86,4 +88,28 @@ def is_revoked(jti: str) -> bool:
         return bool(r.exists(f"auth:revoked:{jti}"))
     except redis.RedisError:
         log.exception("revocation check failed")
+        raise _unavailable()
+
+
+def _link_key(kind: str, token: str) -> str:
+    # Only a hash is stored: a Redis dump does not hand out working links.
+    return f"link:{kind}:{hashlib.sha256(token.encode()).hexdigest()}"
+
+
+def issue_link_token(kind: str, value: str, ttl_s: int) -> str:
+    token = secrets.token_urlsafe(32)
+    try:
+        r.set(_link_key(kind, token), value, ex=ttl_s)
+    except redis.RedisError:
+        log.exception("link token store failed")
+        raise _unavailable()
+    return token
+
+
+def consume_link_token(kind: str, token: str) -> str | None:
+    """Return the stored value and delete it, so each link works exactly once."""
+    try:
+        return r.getdel(_link_key(kind, token))
+    except redis.RedisError:
+        log.exception("link token lookup failed")
         raise _unavailable()

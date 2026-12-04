@@ -23,20 +23,24 @@
 - [x] PyJWT + bcrypt replace python-jose + passlib
 
 ## M3 Product complete
-- [ ] Email verification on sign-up (removes 409 "already registered" account enumeration)
-- [ ] Password reset (hashed single-use 15-min token, free SMTP, no account enumeration)
-- [ ] Account deletion (cascade)
-- [ ] Privacy + Terms pages
-- [ ] Code-split frontend (lazy Leaflet)
-- [ ] Free LLM/search defaults; $0 per query verified
+- [x] Email verification on sign-up (removes 409 "already registered" account enumeration)
+- [x] Password reset (hashed single-use 15-min token, free SMTP, no account enumeration)
+- [x] Account deletion (cascade)
+- [x] Privacy + Terms pages
+- [x] Code-split frontend (lazy Leaflet)
+- [x] Free LLM/search defaults + paid-model guard (startup refuses non-`:free` models)
+- [ ] $0 per query verified live (needs a free OpenRouter key in `research-agent/.env`)
 
 ## M4 Tested and gated
+- [ ] Browser E2E: sign-up, verify, sign-in, reset, delete (Playwright)
 - [ ] pytest: auth, IDOR, tokens, rate limits, SSRF, internal key, secret check
 - [ ] GitHub Actions: tests, build, pip-audit, npm audit, gitleaks
 - [ ] `/ponytail-review` clean
 
 ## M5 Deployed
 - [ ] Caddyfile (TLS, HSTS, CSP, headers, body limit)
+- [ ] Free SMTP relay for prod (Brevo free / Gmail app password): set `SMTP_*`, `MAIL_FROM`, `APP_BASE_URL`; SPF/DKIM on the domain
+- [ ] Backups keep deleted data at most 30 days (Privacy Policy promise)
 - [ ] Set backend `FORWARDED_ALLOW_IPS` to Caddy's address (never `*`)
 - [ ] `docker-compose.prod.yml`; only 80/443 open
 - [ ] Oracle Always Free VM setup doc
@@ -44,5 +48,6 @@
 - [ ] SSL Labs A, securityheaders A
 
 ## M6 Launch
+- [ ] Fill legal placeholders in `frontend/src/lib/legal.ts` (operator, contact email, governing law); have Terms/Privacy reviewed
 - [ ] Live smoke test + attack checklist re-run
 - [ ] Logs/alerts checked; user approves public launch

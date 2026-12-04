@@ -47,10 +47,14 @@ async def generate_follow_ups(
     tool_names: list[str],
 ) -> list[FollowUp]:
     settings = get_settings()
-    if not settings.OPENAI_API_KEY:
+    # Same provider and model as the agent, so the $0 guard in config covers this call too.
+    if settings.OPENROUTER_API_KEY:
+        client = AsyncOpenAI(api_key=settings.OPENROUTER_API_KEY, base_url=settings.OPENROUTER_BASE_URL)
+        model = settings.OPENROUTER_MODEL
+    elif settings.OPENAI_API_KEY and settings.ALLOW_PAID_MODELS:
+        client, model = AsyncOpenAI(api_key=settings.OPENAI_API_KEY), "gpt-4o-mini"
+    else:
         return []
-
-    client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
     user_msg = (
         f"Original query: {query}\n\n"
@@ -59,7 +63,7 @@ async def generate_follow_ups(
     )
 
     resp = await client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=model,
         messages=[
             {"role": "system", "content": _SYSTEM},
             {"role": "user", "content": user_msg},

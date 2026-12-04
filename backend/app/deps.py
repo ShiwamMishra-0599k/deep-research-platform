@@ -27,4 +27,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = db.query(User).filter(User.email == email).one_or_none()
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User not found")
+    # A password reset ends every session that started before it.
+    if user.tokens_valid_after and claims.get("iat", 0) < user.tokens_valid_after.timestamp():
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
     return user

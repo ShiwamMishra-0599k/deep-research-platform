@@ -1,10 +1,13 @@
+import { lazy, Suspense } from "react";
 import { motion } from "framer-motion";
 import type { Block } from "@/types";
 import MarkdownBlock from "./MarkdownBlock";
 import DataTableBlock from "./DataTableBlock";
 import InsightCardsBlock from "./InsightCardsBlock";
-import LeafletMapBlock from "./LeafletMapBlock";
 import FallbackBlock from "./FallbackBlock";
+
+// Leaflet is large and only some answers have a map: load it on first use.
+const LeafletMapBlock = lazy(() => import("./LeafletMapBlock"));
 
 export default function BlockRenderer({ blocks }: { blocks: Block[] | null | undefined }) {
   if (!blocks?.length) return null;
@@ -30,7 +33,12 @@ function renderOne(b: Block) {
     case "markdown":      return <MarkdownBlock      data={(b as any).data} />;
     case "data-table":    return <DataTableBlock     data={(b as any).data} />;
     case "insight-cards": return <InsightCardsBlock  data={(b as any).data} />;
-    case "leaflet-map":   return <LeafletMapBlock    data={(b as any).data} />;
+    case "leaflet-map":
+      return (
+        <Suspense fallback={<div className="h-64 rounded-2xl glass animate-pulse" aria-label="Loading map" />}>
+          <LeafletMapBlock data={(b as any).data} />
+        </Suspense>
+      );
     default:              return <FallbackBlock      template_id={b.template_id} data={b.data} />;
   }
 }

@@ -20,6 +20,7 @@ GOOD = dict(
     redis_url="redis://r",
     jwt_secret="s" * 40,
     internal_api_key="k" * 40,
+    smtp_host="mail",
 )
 
 
@@ -71,13 +72,15 @@ def test_hit_fails_closed_when_redis_down(monkeypatch):
 # ── auth via HTTP ──────────────────────────────────────────────
 @pytest.fixture
 def user():
-    return User(id=uuid.uuid4(), email="a@example.com", name="A", password_hash=hash_password("correct-password"))
+    return User(id=uuid.uuid4(), email="a@example.com", name="A", password_hash=hash_password("correct-password"),
+                email_verified_at=datetime.now(timezone.utc))
 
 
 @pytest.fixture
 def client(user):
     db = MagicMock()
     db.query.return_value.filter.return_value.one_or_none.return_value = user
+    db.get.return_value = user
     db.refresh.side_effect = lambda o: setattr(o, "created_at", o.created_at or datetime.now(timezone.utc))
     app.dependency_overrides[get_db] = lambda: db
     yield TestClient(app)

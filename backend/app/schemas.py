@@ -21,6 +21,26 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class LinkTokenRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=128)
+
+
+class ResetPasswordRequest(LinkTokenRequest):
+    password: str = Field(min_length=8, max_length=128)
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
 class AuthResponse(BaseModel):
     token: str
     id: uuid.UUID

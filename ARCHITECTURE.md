@@ -40,6 +40,12 @@ Browser ──HTTPS──► Caddy (TLS, headers, static frontend)
 | PyJWT + bcrypt replace python-jose + passlib | Both old libs are unmaintained |
 | Alembic replaces `create_all` | Safe schema changes on live data; container runs `alembic upgrade head` before serving |
 | Agent deps pinned in `research-agent/requirements.lock` (from a Linux build) | Reproducible images; pyproject keeps loose ranges for dev |
+| Email via stdlib `smtplib` (`backend/app/mailer.py`), sent from `BackgroundTasks` | No new dependency; sending never changes response time or content. Bodies are fixed templates with no user text |
+| Mailpit (`axllent/mailpit`) in dev compose | Free local mail catcher; dev email never leaves the machine |
+| One-time links: random token, SHA-256 stored in Redis, `GETDEL` | Single use, expiring (verify 24 h, reset 15 min); a Redis dump yields no working link. Token is in the URL fragment so it never reaches server logs or Referer |
+| Sign-up, resend and forgot-password always return the same 202 | Closes account enumeration; per-address mail cap (3/h) stops mail-bombing |
+| `users.tokens_valid_after` | Password reset ends every existing session |
+| Agent refuses non-`:free` models unless `ALLOW_PAID_MODELS=true` | Enforces the $0 rule at startup, not by convention |
 | Containers: non-root uid 10001, read-only root FS, `/tmp` tmpfs, no-new-privileges | A compromised process cannot modify the image or escalate |
 | Caddy for TLS | Automatic HTTPS, one config file |
 | Oracle Always Free VM | $0 host that fits all services |

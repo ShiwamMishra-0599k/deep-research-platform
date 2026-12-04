@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, MessageSquare, Trash2, Sparkles, LogOut } from "lucide-react";
+import { Plus, MessageSquare, Trash2, Sparkles, LogOut, Settings } from "lucide-react";
 import { useChat } from "@/store/chat";
+import { LegalLinks } from "@/components/AuthShell";
 import { useAuth } from "@/store/auth";
 
 export default function ConversationSidebar() {
@@ -92,11 +93,16 @@ export default function ConversationSidebar() {
           <div className="text-sm font-medium truncate">{user?.name}</div>
           <div className="text-[10px] text-zinc-500 truncate">{user?.email}</div>
         </div>
-        <button onClick={() => { logout(); nav("/login"); }}
+        <button onClick={() => nav("/account")} aria-label="Account settings" title="Account"
+                className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.06] transition">
+          <Settings size={14} />
+        </button>
+        <button onClick={() => { logout(); nav("/login"); }} aria-label="Sign out" title="Sign out"
                 className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.06] transition">
           <LogOut size={14} />
         </button>
       </div>
+      <LegalLinks className="justify-center mt-2" />
     </aside>
   );
 }

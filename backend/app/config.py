@@ -16,6 +16,17 @@ class Settings(BaseSettings):
     cors_allowed_origins: str = "http://localhost:5173"
     port: int = 8080
 
+    # Email (SMTP). Dev uses Mailpit; prod a free SMTP relay. See ARCHITECTURE.md.
+    smtp_host: str
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    mail_from: str = "Lumen <no-reply@localhost>"
+    app_base_url: str = "http://localhost:5173"  # links in emails point here
+    verify_link_ttl_s: int = 24 * 3600
+    reset_link_ttl_s: int = 15 * 60
+
     # Rate limits and cost caps
     query_per_minute: int = 5
     query_per_day: int = 50
@@ -24,6 +35,8 @@ class Settings(BaseSettings):
     login_per_minute_per_ip: int = 10
     login_fail_per_15min_per_email_ip: int = 10
     login_fail_per_hour_per_email: int = 100
+    mail_per_hour_per_email: int = 3  # caps mail any one address can receive from us
+    mail_per_hour_per_ip: int = 10
 
     # hide_input_in_errors: a failed check must not print secrets into logs
     model_config = SettingsConfigDict(

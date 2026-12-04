@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,11 +29,15 @@ class Settings(BaseSettings):
 
     # LLM — OpenRouter primary
     OPENROUTER_API_KEY: str = ""
-    OPENROUTER_MODEL: str = "anthropic/claude-sonnet-4-6"
+    # Free by default ($0). Free model IDs change: list them at openrouter.ai/models?q=:free
+    OPENROUTER_MODEL: str = "google/gemma-4-31b-it:free"
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
     LLM_TEMPERATURE: float = 0.3
 
-    # LLM — OpenAI fallback
+    # Paid models (any non ":free" OpenRouter model, and OpenAI) are refused unless this is true.
+    ALLOW_PAID_MODELS: bool = False
+
+    # LLM — OpenAI fallback (paid: used only when ALLOW_PAID_MODELS=true)
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o"
 
@@ -49,6 +53,13 @@ class Settings(BaseSettings):
     # Jina Reader (optional — free tier works without key)
     JINA_API_KEY: str = ""
 
+    @model_validator(mode="after")
+    def _no_paid_model_by_accident(self) -> "Settings":
+        if not self.ALLOW_PAID_MODELS and not self.OPENROUTER_MODEL.endswith(":free"):
+            raise ValueError(
+                "OPENROUTER_MODEL is a paid model; use a ':free' model or set ALLOW_PAID_MODELS=true"
+            )
+        return self
 
     @field_validator("INTERNAL_API_KEY")
     @classmethod

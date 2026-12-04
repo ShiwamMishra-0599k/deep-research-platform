@@ -18,3 +18,11 @@
 - M2 done. Alembic baseline `0001` (matches models: `alembic check` clean on a fresh DB); backend image runs `alembic upgrade head` on start; existing dev DB stamped, data kept. PyJWT + bcrypt (old `$2b$` hashes still verify; tokens must carry exp/jti/sub). DDG, Wikipedia, PyMuPDF, yfinance moved off the event loop. `/health/ready` checks DB, Redis, agent (503 + no details on failure). Images: non-root, read-only FS, healthchecks; backend waits for a healthy agent. Agent deps pinned in `requirements.lock`.
 - Tests: backend 24, agent 30. Live: ready ok, uid 10001, read-only FS, register/login/logout with new libs.
 - Next: M3 (password reset, email verification, account deletion, legal pages, free model defaults).
+
+## 2026-12-04 (M3)
+- M3 done. Email verification (unverified accounts can't sign in; existing accounts grandfathered by migration 0002). Sign-up, resend and forgot-password return the same 202 for any email (enumeration closed; timing equal, ~0.5 s both paths). Password reset: 15-min single-use link, ends all sessions. Account deletion with password confirm (cascade). Terms + Privacy pages (placeholders in `frontend/src/lib/legal.ts` for M6). Leaflet and rare pages lazy-loaded. Free model default `google/gemma-4-31b-it:free`; agent refuses paid models unless `ALLOW_PAID_MODELS=true`; follow-ups use the same model.
+- Tests: backend 33, agent 38 (incl. off-event-loop tests for DDG, PyMuPDF, Wikipedia, yfinance). Frontend type-check + build clean.
+- Live Docker (Mailpit): 12/12 flow checks passed (identical sign-up responses, no user text in mail, verify once, reset ends sessions, delete removes user + conversations, no raw tokens in Redis); paid model refused at startup.
+- Not done: live research query ($0 check) - `research-agent/.env` has only the placeholder OpenRouter key. Browser click-through of new pages not done (added to M4 as Playwright E2E).
+- Incident: a script wrote TASKS.md with the Windows default encoding and emptied it; restored from git. Scripts now write UTF-8.
+- Next: M4 (CI, E2E, audits).
