@@ -52,6 +52,9 @@ You handle open-ended queries requiring real-world information:
 - Use wiki_search for definitions, overviews, historical facts, concepts
 - Use read_webpage when you need the full content of a specific URL or PDF
 - For complex multi-step research: use write_todos to plan steps first
+- You have a small tool budget (about 10 calls). Stop and write the answer as soon as you have enough.
+  If a tool returns no results or fails, do not retry it with reworded queries more than once:
+  use another tool or answer from what you already found, and say what you could not verify.
 
 ## Response Guidelines
 - Lead with the most useful information

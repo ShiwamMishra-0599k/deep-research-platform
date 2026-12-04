@@ -26,3 +26,8 @@
 - Not done: live research query ($0 check) - `research-agent/.env` has only the placeholder OpenRouter key. Browser click-through of new pages not done (added to M4 as Playwright E2E).
 - Incident: a script wrote TASKS.md with the Windows default encoding and emptied it; restored from git. Scripts now write UTF-8.
 - Next: M4 (CI, E2E, audits).
+
+## 2026-12-04 — live $0 query
+- First live research query passed on a free model; OpenRouter usage stayed $0 (key has a $0 credit limit).
+- Fixed: Wikipedia fallback imported an uninstalled `wikipedia` package (now uses Wikipedia's search API via httpx); step cap counted graph steps, not model calls (recursion_limit = 2*AGENT_MAX_STEPS+1); prompt had no stop rule, so failed searches looped until the budget ran out.
+- Open: keyless DuckDuckGo search is bot-blocked (HTTP 202) from this network, and the Exa key returns 401, so web_search finds nothing. Needs a free Tavily or Exa key. `google/gemma-4-31b-it:free` returned 429 (provider busy); `nvidia/nemotron-3-ultra-550b-a55b:free` worked.

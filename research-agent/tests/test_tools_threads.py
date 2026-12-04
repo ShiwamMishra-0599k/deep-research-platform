@@ -102,6 +102,24 @@ async def test_wikipedia_runs_in_thread(monkeypatch):
     assert seen and seen[0] != threading.get_ident()
 
 
+
+async def test_wikipedia_falls_back_to_search(monkeypatch):
+    """No exact title: use Wikipedia's own search (the old `wikipedia` package was never installed)."""
+    class Wiki:
+        def __init__(self, **k):
+            pass
+
+        def page(self, q):
+            return types.SimpleNamespace(exists=lambda: q == "Canberra", summary="Canberra summary")
+
+    def fake_get(url, params, **k):
+        assert url.startswith("https://en.wikipedia.org/") and params["search"] == "why canberra"
+        return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: ["why canberra", ["Canberra"]])
+
+    _fake_module(monkeypatch, "wikipediaapi", Wikipedia=Wiki)
+    monkeypatch.setattr(tools.httpx, "get", fake_get)
+    assert await tools.wiki_search.coroutine("why canberra") == "Canberra summary"
+
 async def test_yfinance_runs_in_thread(monkeypatch):
     seen, mark = _recorder()
 

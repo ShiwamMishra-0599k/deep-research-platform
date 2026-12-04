@@ -29,7 +29,7 @@
 - [x] Privacy + Terms pages
 - [x] Code-split frontend (lazy Leaflet)
 - [x] Free LLM/search defaults + paid-model guard (startup refuses non-`:free` models)
-- [ ] $0 per query verified live (needs a free OpenRouter key in `research-agent/.env`)
+- [x] $0 per query verified live (2026-12-04: answer in 15 s, OpenRouter usage $0)
 
 ## M4 Tested and gated
 - [ ] Browser E2E: sign-up, verify, sign-in, reset, delete (Playwright)

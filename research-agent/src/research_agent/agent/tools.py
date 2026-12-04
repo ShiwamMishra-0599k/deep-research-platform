@@ -34,6 +34,10 @@ async def _cached(key: str, ttl: int, coro_factory) -> str:
 
 # ── 1. web_search ─────────────────────────────────────────────
 
+# Tells the model to move on instead of retrying; never echoes provider errors to it.
+_NO_SEARCH = "Web search returned no results. Do not retry web_search; use wiki_search or answer from what you have."
+
+
 @tool
 async def web_search(query: str) -> str:
     """Search the web for current information. Use for general research, news, competitor
@@ -99,10 +103,10 @@ async def web_search(query: str) -> str:
             lines = []
             for i, r in enumerate(results, 1):
                 lines.append(f"{i}. **{r.get('title', '')}**\n   {r.get('body', '')[:300]}\n   Source: {r.get('href', '')}")
-            return "\n\n".join(lines) if lines else "No results found."
+            return "\n\n".join(lines) if lines else _NO_SEARCH
         except Exception as e:
             logger.error("All search providers failed: %s", e)
-            return f"Search failed: {e}"
+            return _NO_SEARCH
 
     return await _cached(cache_key, 3600, _fetch)
 
@@ -178,11 +182,17 @@ async def wiki_search(query: str) -> str:
                 # Return first ~1500 chars of summary
                 return page.summary[:1500]
 
-            # Try search if direct page not found
-            import wikipedia
-            results = wikipedia.search(query, results=3)
-            if results:
-                page = wiki.page(results[0])
+            # No exact title: ask Wikipedia's own search for the closest article
+            resp = httpx.get(
+                "https://en.wikipedia.org/w/api.php",
+                params={"action": "opensearch", "search": query, "limit": 1, "format": "json"},
+                headers={"User-Agent": "LumenResearchAgent/1.0"},
+                timeout=15,
+            )
+            resp.raise_for_status()
+            titles = resp.json()[1]
+            if titles:
+                page = wiki.page(titles[0])
                 if page.exists():
                     return page.summary[:1500]
 

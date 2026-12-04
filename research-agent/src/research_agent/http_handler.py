@@ -101,7 +101,8 @@ async def stream_research(req: ResearchRequest) -> AsyncIterator[str]:
         async with asyncio.timeout(settings.AGENT_TIMEOUT_SECONDS):
             async for event in agent.astream_events(
                 {"messages": messages},
-                config={"recursion_limit": settings.AGENT_MAX_STEPS},
+                # each model call + its tool run is 2 graph steps; AGENT_MAX_STEPS counts model calls
+                config={"recursion_limit": 2 * settings.AGENT_MAX_STEPS + 1},
                 version="v2",
             ):
                 etype = event.get("event", "")
