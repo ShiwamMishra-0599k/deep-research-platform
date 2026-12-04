@@ -52,7 +52,8 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
       PORT: 8004
       # $0 guard: overrides any model in research-agent/.env. Paid needs ALLOW_PAID_MODELS=true in root .env.
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-google/gemma-4-31b-it:free}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free}
       ALLOW_PAID_MODELS: ${ALLOW_PAID_MODELS:-false}
       HOME: /tmp  # libraries (yfinance) write caches under $HOME
     ports:

@@ -62,12 +62,13 @@ def create_app() -> FastAPI:
         except Exception:
             logger.exception("redis readiness check failed")
             checks["redis"] = "error"
+        checks["nvidia"] = "configured" if settings.NVIDIA_API_KEY else "missing"
         checks["openrouter"] = "configured" if settings.OPENROUTER_API_KEY else "missing"
         checks["openai"] = "configured" if settings.OPENAI_API_KEY else "missing"
         checks["exa"] = "configured" if settings.EXA_API_KEY else "missing"
         checks["tavily"] = "configured" if settings.TAVILY_API_KEY else "missing"
 
-        llm_ok = settings.OPENROUTER_API_KEY or settings.OPENAI_API_KEY
+        llm_ok = settings.NVIDIA_API_KEY or settings.OPENROUTER_API_KEY or settings.OPENAI_API_KEY
         search_ok = settings.EXA_API_KEY or settings.TAVILY_API_KEY
         all_ok = checks["redis"] == "ok" and llm_ok and search_ok
         return JSONResponse(

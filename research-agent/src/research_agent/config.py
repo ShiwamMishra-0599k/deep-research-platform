@@ -30,9 +30,23 @@ class Settings(BaseSettings):
     # LLM — OpenRouter primary
     OPENROUTER_API_KEY: str = ""
     # Free by default ($0). Free model IDs change: list them at openrouter.ai/models?q=:free
-    OPENROUTER_MODEL: str = "google/gemma-4-31b-it:free"
+    OPENROUTER_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    # Comma-separated; OpenRouter tries these in order when the primary errors or is rate-limited (429).
+    OPENROUTER_FALLBACK_MODELS: str = "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free"
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
     LLM_TEMPERATURE: float = 0.3
+
+    # LLM — NVIDIA free API (primary when NVIDIA_API_KEY is set); key is server-side only.
+    NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    MAIN_MODEL: str = "moonshotai/kimi-k3.1-pro"
+    FALLBACK_MODEL: str = ""  # exact id from its build.nvidia.com page (e.g. Mistral Large 4); blank = none
+    LLM_RATE_PER_MIN: int = 38
+    LLM_MAX_RETRIES: int = 4
+    LLM_TIMEOUT_SECONDS: int = 120
+    WRITER_EFFORT: str = "high"  # reasoning_effort: low | high | max
+    WRITER_MAX_TOKENS: int = 12000
+    CHECKER_EFFORT: str = "low"
+    CHECKER_MAX_TOKENS: int = 512
 
     # Paid models (any non ":free" OpenRouter model, and OpenAI) are refused unless this is true.
     ALLOW_PAID_MODELS: bool = False
@@ -46,6 +60,10 @@ class Settings(BaseSettings):
     EXA_MAX_RESULTS: int = 5
 
     # Tavily (fallback web search)
+    # Optional NVIDIA rerank of search results; blank key = skip. Check the model id and URL on your build.nvidia.com model page.
+    NVIDIA_API_KEY: str = ""
+    RERANK_MODEL: str = "nvidia/nemotron-3.5-rerank-1b"
+    RERANK_URL: str = "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-1b/reranking"
     TAVILY_API_KEY: str = ""
     TAVILY_MAX_RESULTS: int = 5
     TAVILY_SEARCH_DEPTH: str = "advanced"
@@ -55,11 +73,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_paid_model_by_accident(self) -> "Settings":
-        if not self.ALLOW_PAID_MODELS and not self.OPENROUTER_MODEL.endswith(":free"):
+        if not self.ALLOW_PAID_MODELS and not all(m.endswith(":free") for m in self.openrouter_models):
             raise ValueError(
-                "OPENROUTER_MODEL is a paid model; use a ':free' model or set ALLOW_PAID_MODELS=true"
+                "OPENROUTER_MODEL or a fallback is a paid model; use ':free' models or set ALLOW_PAID_MODELS=true"
             )
         return self
+
+    @property
+    def openrouter_models(self) -> list[str]:
+        """Primary first, then fallbacks; every entry passes the paid-model guard."""
+        extra = [m.strip() for m in self.OPENROUTER_FALLBACK_MODELS.split(",") if m.strip()]
+        return [self.OPENROUTER_MODEL] + [m for m in extra if m != self.OPENROUTER_MODEL]
 
     @field_validator("INTERNAL_API_KEY")
     @classmethod

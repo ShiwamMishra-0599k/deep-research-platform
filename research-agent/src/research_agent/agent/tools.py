@@ -34,8 +34,32 @@ async def _cached(key: str, ttl: int, coro_factory) -> str:
 
 # ── 1. web_search ─────────────────────────────────────────────
 
+async def _rank_format(query: str, items: list[dict]) -> str:
+    """Rerank search hits with NVIDIA when a key is set; on any failure keep provider order."""
+    if settings.NVIDIA_API_KEY and len(items) > 1:
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.post(
+                    settings.RERANK_URL,
+                    headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
+                    json={
+                        "model": settings.RERANK_MODEL,
+                        "query": {"text": query},
+                        "passages": [{"text": f"{i['title']}. {i['text']}"} for i in items],
+                    },
+                )
+                resp.raise_for_status()
+                order = [r["index"] for r in sorted(resp.json()["rankings"], key=lambda r: -r["logit"])]
+                items = [items[i] for i in order if 0 <= i < len(items)] or items
+        except Exception as e:
+            logger.warning("Rerank failed, keeping provider order: %s", e)
+    return "\n\n".join(
+        f"{n}. **{i['title']}**\n   {i['text']}\n   Source: {i['url']}" for n, i in enumerate(items, 1)
+    )
+
+
 # Tells the model to move on instead of retrying; never echoes provider errors to it.
-_NO_SEARCH = "Web search returned no results. Do not retry web_search; use wiki_search or answer from what you have."
+NO_SEARCH = "Web search returned no results. Do not retry web_search; use wiki_search or answer from what you have."
 
 
 @tool
@@ -59,11 +83,10 @@ async def web_search(query: str) -> str:
                     num_results=settings.EXA_MAX_RESULTS,
                 )
                 if results.results:
-                    lines = []
-                    for i, r in enumerate(results.results, 1):
-                        text = (r.text or "")[:300].strip()
-                        lines.append(f"{i}. **{r.title}**\n   {text}\n   Source: {r.url}")
-                    return "\n\n".join(lines)
+                    return await _rank_format(query, [
+                        {"title": r.title, "text": (r.text or "")[:300].strip(), "url": r.url}
+                        for r in results.results
+                    ])
             except Exception as e:
                 logger.warning("Exa failed, trying Tavily: %s", e)
 
@@ -83,11 +106,12 @@ async def web_search(query: str) -> str:
                     resp.raise_for_status()
                     data = resp.json()
                     results = data.get("results", [])
-                    lines = []
-                    for i, r in enumerate(results, 1):
-                        content = (r.get("content") or "")[:300].strip()
-                        lines.append(f"{i}. **{r.get('title', '')}**\n   {content}\n   Source: {r.get('url', '')}")
-                    return "\n\n".join(lines) if lines else "No results found."
+                    if not results:
+                        return "No results found."
+                    return await _rank_format(query, [
+                        {"title": r.get("title", ""), "text": (r.get("content") or "")[:300].strip(), "url": r.get("url", "")}
+                        for r in results
+                    ])
             except Exception as e:
                 logger.warning("Tavily failed, trying DuckDuckGo: %s", e)
 
@@ -103,10 +127,10 @@ async def web_search(query: str) -> str:
             lines = []
             for i, r in enumerate(results, 1):
                 lines.append(f"{i}. **{r.get('title', '')}**\n   {r.get('body', '')[:300]}\n   Source: {r.get('href', '')}")
-            return "\n\n".join(lines) if lines else _NO_SEARCH
+            return "\n\n".join(lines) if lines else NO_SEARCH
         except Exception as e:
             logger.error("All search providers failed: %s", e)
-            return _NO_SEARCH
+            return NO_SEARCH
 
     return await _cached(cache_key, 3600, _fetch)
 
@@ -206,6 +230,12 @@ async def wiki_search(query: str) -> str:
 
 # ── 4. nearby_places ─────────────────────────────────────────
 
+_OVERPASS_URLS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+)
+
 # OSM amenity tag mapping
 _OSM_TAGS: dict[str, str] = {
     "charging_station": "amenity=charging_station",
@@ -270,17 +300,20 @@ async def nearby_places(place: str, place_type: str, radius_meters: int = 3000) 
 );
 out body center 15;
 """
-        try:
-            async with httpx.AsyncClient(timeout=30) as client:
-                osm_resp = await client.post(
-                    "https://overpass-api.de/api/interpreter",
-                    data={"data": overpass_query},
-                    headers={"User-Agent": "LumenResearchAgent/1.0"},
-                )
-                osm_resp.raise_for_status()
-                osm_data = osm_resp.json()
-        except Exception as e:
-            return f"Overpass API failed: {e}"
+        osm_data = None
+        async with httpx.AsyncClient(timeout=20) as client:
+            for url in _OVERPASS_URLS:  # public instances are often overloaded: try the next one
+                try:
+                    osm_resp = await client.post(
+                        url, data={"data": overpass_query}, headers={"User-Agent": "LumenResearchAgent/1.0"}
+                    )
+                    osm_resp.raise_for_status()
+                    osm_data = osm_resp.json()
+                    break
+                except Exception as e:
+                    logger.warning("Overpass %s failed: %s", url, e)
+        if osm_data is None:
+            return "The map service is busy right now. Do not retry; tell the user nearby search is unavailable."
 
         elements = osm_data.get("elements", [])
         if not elements:

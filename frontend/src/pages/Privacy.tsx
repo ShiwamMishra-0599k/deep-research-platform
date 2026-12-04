@@ -30,7 +30,7 @@ export default function Privacy() {
       <h2>Who else processes your questions</h2>
       <p>To answer, Lumen sends your question, and parts of your conversation for context, to outside services:</p>
       <ul>
-        <li><b>The AI model</b>, through OpenRouter. Lumen uses free models, and the companies hosting free
+        <li><b>The AI model</b>, through NVIDIA's free API (or OpenRouter as a backup). Lumen uses free models, and the companies hosting free
           models may log or train on what they receive. <b>Do not put personal or confidential
           information in your questions.</b></li>
         <li><b>Search and reading services</b>, such as DuckDuckGo, Exa, Tavily and Jina Reader, which receive

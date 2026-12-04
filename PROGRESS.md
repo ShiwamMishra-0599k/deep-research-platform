@@ -31,3 +31,11 @@
 - First live research query passed on a free model; OpenRouter usage stayed $0 (key has a $0 credit limit).
 - Fixed: Wikipedia fallback imported an uninstalled `wikipedia` package (now uses Wikipedia's search API via httpx); step cap counted graph steps, not model calls (recursion_limit = 2*AGENT_MAX_STEPS+1); prompt had no stop rule, so failed searches looped until the budget ran out.
 - Open: keyless DuckDuckGo search is bot-blocked (HTTP 202) from this network, and the Exa key returns 401, so web_search finds nothing. Needs a free Tavily or Exa key. `google/gemma-4-31b-it:free` returned 429 (provider busy); `nvidia/nemotron-3-ultra-550b-a55b:free` worked.
+
+## 2026-12-05 — NVIDIA Kimi + rerank
+- Search results are reranked by an NVIDIA rerank model when `NVIDIA_API_KEY` is set (skipped or kept in provider order on any failure). Tavily and Exa verified live (HTTP 200).
+- Main LLM can now be Kimi (`MAIN_MODEL`) on NVIDIA's free API via one server-side module, `research_agent/llm_client.py`: 38 req/min token bucket, SDK retries (4, backoff + jitter), optional `FALLBACK_MODEL`, `reasoning_content` kept between tool turns, per-call logging with the key masked. Follow-ups use the "checker" role. OpenRouter code kept as the path when no NVIDIA key is set.
+- Tests: agent 52 passing (rerank 3, llm_client 5). Frontend builds; `nvapi-`, `NVIDIA_API_KEY` and the NVIDIA URL appear nowhere in client code or the bundle.
+- Live checks (NVIDIA free API, $0): Kimi streaming ok; tool call + reasoning_content round trip ok (`scripts/smoke_llm.py`); fallback `mistralai/mistral-large-4-1t-a52b` ok; rerank `nvidia/nemotron-3.5-rerank-1b` ok and ranks the relevant hit first (the 2b model has no NVIDIA endpoint: 404).
+- `.env` fixes: NVIDIA and OpenRouter key values were in each other's lines (swapped back); paid `OPENROUTER_MODEL` replaced with the free default; `FALLBACK_MODEL` set.
+- Not verified: full Docker stack (Docker not installed on this machine). Free-tier Kimi queue sometimes returns 503 "Overloaded"; retries + fallback cover it.

@@ -136,3 +136,41 @@ async def test_yfinance_runs_in_thread(monkeypatch):
     monkeypatch.setattr(tools, "_build_stock_result", lambda sym, info: ("S", "R") if info else None)
     assert await tools.get_stock_price.coroutine("ACME") == "S\nR"
     assert seen and seen[0] != threading.get_ident()
+
+
+async def test_nearby_places_tries_next_overpass_mirror(monkeypatch):
+    posted = []
+
+    class Resp:
+        def __init__(self, data, ok=True):
+            self._d, self._ok = data, ok
+
+        def raise_for_status(self):
+            if not self._ok:
+                raise RuntimeError("502")
+
+        def json(self):
+            return self._d
+
+    class Client:
+        def __init__(self, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, **k):
+            return Resp([{"lat": "28.6", "lon": "77.2", "display_name": "CP"}])
+
+        async def post(self, url, **k):
+            posted.append(url)
+            if len(posted) == 1:
+                return Resp({}, ok=False)
+            return Resp({"elements": [{"lat": 28.6, "lon": 77.2, "tags": {"name": "City Hospital"}}]})
+
+    monkeypatch.setattr(tools.httpx, "AsyncClient", Client)
+    out = await tools.nearby_places.coroutine("CP mirror test", "hospital")
+    assert posted[:2] == list(tools._OVERPASS_URLS[:2]) and "City Hospital" in out

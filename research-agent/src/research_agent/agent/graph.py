@@ -5,6 +5,8 @@ import asyncio
 import logging
 
 from langchain_openai import ChatOpenAI
+
+from research_agent.llm_client import build_chat_model, nvidia_enabled
 from langgraph.graph.state import CompiledStateGraph
 
 from research_agent.agent.tools import (
@@ -108,6 +110,10 @@ async def get_agent() -> CompiledStateGraph:
 
 
 def _build_model() -> ChatOpenAI:
+    if nvidia_enabled(settings):
+        logger.info("Using NVIDIA model: %s", settings.MAIN_MODEL)
+        return build_chat_model("writer")
+
     if settings.OPENROUTER_API_KEY:
         logger.info("Using OpenRouter model: %s", settings.OPENROUTER_MODEL)
         return ChatOpenAI(
@@ -117,6 +123,8 @@ def _build_model() -> ChatOpenAI:
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=4096,
             model_kwargs={"parallel_tool_calls": True},
+            # OpenRouter-native fallback: on error/429 it retries the next model in this list
+            extra_body={"models": settings.openrouter_models},
         )
 
     if settings.OPENAI_API_KEY and settings.ALLOW_PAID_MODELS:

@@ -6,6 +6,7 @@ import logging
 from openai import AsyncOpenAI
 
 from ..config import get_settings
+from ..llm_client import build_chat_model, nvidia_enabled
 from .schemas import FollowUp
 
 logger = logging.getLogger(__name__)
@@ -47,33 +48,35 @@ async def generate_follow_ups(
     tool_names: list[str],
 ) -> list[FollowUp]:
     settings = get_settings()
-    # Same provider and model as the agent, so the $0 guard in config covers this call too.
-    if settings.OPENROUTER_API_KEY:
-        client = AsyncOpenAI(api_key=settings.OPENROUTER_API_KEY, base_url=settings.OPENROUTER_BASE_URL)
-        model = settings.OPENROUTER_MODEL
-    elif settings.OPENAI_API_KEY and settings.ALLOW_PAID_MODELS:
-        client, model = AsyncOpenAI(api_key=settings.OPENAI_API_KEY), "gpt-4o-mini"
-    else:
-        return []
-
     user_msg = (
         f"Original query: {query}\n\n"
         f"Tools used: {', '.join(tool_names)}\n\n"
         f"Research answer (first 1500 chars):\n{final_text[:1500]}"
     )
+    messages = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user_msg}]
 
-    resp = await client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": user_msg},
-        ],
-        temperature=0.7,
-        max_tokens=256,
-        response_format={"type": "json_object"},
-    )
+    if nvidia_enabled(settings):
+        llm = build_chat_model("checker").bind(response_format={"type": "json_object"})
+        content = (await llm.ainvoke(messages)).content
+    else:
+        # Same provider and model as the agent, so the $0 guard in config covers this call too.
+        if settings.OPENROUTER_API_KEY:
+            client = AsyncOpenAI(api_key=settings.OPENROUTER_API_KEY, base_url=settings.OPENROUTER_BASE_URL)
+            model = settings.OPENROUTER_MODEL
+        elif settings.OPENAI_API_KEY and settings.ALLOW_PAID_MODELS:
+            client, model = AsyncOpenAI(api_key=settings.OPENAI_API_KEY), "gpt-4o-mini"
+        else:
+            return []
+        resp = await client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0.7,
+            max_tokens=256,
+            response_format={"type": "json_object"},
+        )
+        content = resp.choices[0].message.content
 
-    raw = json.loads(resp.choices[0].message.content or "{}")
+    raw = json.loads(content or "{}")
     items = raw.get("follow_ups", [])
     return [
         FollowUp(

@@ -29,3 +29,14 @@ async def test_follow_ups_never_use_openai_without_opt_in(monkeypatch):
     monkeypatch.setattr(fug, "get_settings", lambda: s)
     monkeypatch.setattr(fug, "AsyncOpenAI", lambda **k: pytest.fail("paid client created"))
     assert await fug.generate_follow_ups("q", "answer", []) == []
+
+
+def test_paid_fallback_model_refused():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, INTERNAL_API_KEY=KEY, OPENROUTER_FALLBACK_MODELS="x/y:free,openai/gpt-4o")
+
+
+def test_fallbacks_follow_primary_without_duplicates():
+    s = Settings(_env_file=None, INTERNAL_API_KEY=KEY, OPENROUTER_MODEL="a/b:free",
+                 OPENROUTER_FALLBACK_MODELS=" c/d:free , a/b:free,")
+    assert s.openrouter_models == ["a/b:free", "c/d:free"]

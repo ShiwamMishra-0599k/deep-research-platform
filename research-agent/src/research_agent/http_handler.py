@@ -12,7 +12,10 @@ from typing import Any, AsyncIterator
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
 
+from langgraph.errors import GraphRecursionError
+
 from research_agent.agent.graph import get_agent
+from research_agent.agent.tools import NO_SEARCH
 from research_agent.config import get_settings
 from research_agent.blocks.block_formatter import ToolResult, format_blocks
 from research_agent.blocks.checkpoint_formatter import format_tool_end, format_tool_start
@@ -132,6 +135,11 @@ async def stream_research(req: ResearchRequest) -> AsyncIterator[str]:
                         tool_name=tool_name, input=tool_input, output=tool_output,
                     ))
 
+                    # Models ignore "don't retry": stop after 2 empty searches to save free-tier calls
+                    if sum(r.output == NO_SEARCH for r in tool_results) >= 2:
+                        logger.warning("Search unavailable; ending run early")
+                        break
+
                     end_msg = format_tool_end(tool_name, tool_output)
                     if end_msg:
                         yield _sse("checkpoint", {
@@ -146,7 +154,9 @@ async def stream_research(req: ResearchRequest) -> AsyncIterator[str]:
                     if candidate:
                         final_text = candidate
 
-    except Exception:  # includes TimeoutError and GraphRecursionError (budget exceeded)
+    except GraphRecursionError:  # step budget used up: answer with what we have, not an error
+        logger.warning("Agent step budget exhausted")
+    except Exception:  # includes TimeoutError
         yield _failed("Agent stream failed")
         return
 
