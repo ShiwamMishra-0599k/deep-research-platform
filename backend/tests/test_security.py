@@ -95,7 +95,7 @@ def test_query_param_token_rejected(client, user):
 
 
 def test_forged_token_rejected(client, user):
-    from jose import jwt
+    import jwt
 
     forged = jwt.encode({"sub": user.email, "jti": "x", "exp": 9999999999}, "wrong-secret" * 4)
     r = client.get("/api/auth/me", headers={"Authorization": f"Bearer {forged}"})
@@ -196,3 +196,35 @@ def test_global_daily_cap(client, monkeypatch):
         h = {"Authorization": f"Bearer {issue_token(u)}"}
         codes.append(client.post(f"/api/conversations/{uuid.uuid4()}/query", json={"query": "q"}, headers=h).status_code)
     assert codes == [200, 200, 429]
+
+
+def test_password_hashing_handles_long_and_bad_input():
+    from app.security import hash_password, verify_password
+
+    long_pw = "p" * 128  # max allowed by LoginRequest; bcrypt itself rejects > 72 bytes
+    h = hash_password(long_pw)
+    assert verify_password(long_pw, h)
+    assert not verify_password("wrong", h)
+    assert not verify_password(long_pw, "not-a-bcrypt-hash")
+
+
+def test_token_without_jti_rejected(client, user):
+    import jwt
+    from app.config import settings
+
+    t = jwt.encode({"sub": user.email, "exp": 9999999999}, settings.jwt_secret, algorithm="HS256")
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {t}"}).status_code == 401
+
+
+def test_readiness_reports_failures_without_details(client, monkeypatch):
+    import app.main as main
+
+    def boom():
+        raise RuntimeError("password=supersecret host=db")
+
+    monkeypatch.setattr(main, "_db_ping", boom)
+    monkeypatch.setattr(main.httpx, "get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    r = client.get("/health/ready")
+    assert r.status_code == 503
+    assert r.json()["checks"] == {"db": "error", "redis": "ok", "agent": "error"}
+    assert "supersecret" not in r.text

@@ -12,3 +12,9 @@
 - Existing dev DB kept; its password rotated to the new root `.env` value.
 - Incident: root `.env` vanished once mid-session (cause unknown, no hook found); restored from running containers. Keep a copy of `.env` outside the repo.
 - Next: M2 (Alembic, async offloading, readiness, non-root images, PyJWT/bcrypt).
+
+## 2026-12-04 (M2)
+- Committed M0+M1 on branch `hardening/m0-m1` (`.env` files verified ignored; staged diff scanned, no secrets).
+- M2 done. Alembic baseline `0001` (matches models: `alembic check` clean on a fresh DB); backend image runs `alembic upgrade head` on start; existing dev DB stamped, data kept. PyJWT + bcrypt (old `$2b$` hashes still verify; tokens must carry exp/jti/sub). DDG, Wikipedia, PyMuPDF, yfinance moved off the event loop. `/health/ready` checks DB, Redis, agent (503 + no details on failure). Images: non-root, read-only FS, healthchecks; backend waits for a healthy agent. Agent deps pinned in `requirements.lock`.
+- Tests: backend 24, agent 30. Live: ready ok, uid 10001, read-only FS, register/login/logout with new libs.
+- Next: M3 (password reset, email verification, account deletion, legal pages, free model defaults).

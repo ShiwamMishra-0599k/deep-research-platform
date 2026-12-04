@@ -38,7 +38,9 @@ Browser ──HTTPS──► Caddy (TLS, headers, static frontend)
 | SSRF guard pins the validated IP (`research-agent/.../infrastructure/url_guard.py`) | Blocks DNS rebinding; each redirect re-checked |
 | Test-only deps: `fakeredis`, `pytest` (backend `requirements-dev.txt`) | Redis-backed limits tested without a server |
 | PyJWT + bcrypt replace python-jose + passlib | Both old libs are unmaintained |
-| Alembic replaces `create_all` | Safe schema changes on live data |
+| Alembic replaces `create_all` | Safe schema changes on live data; container runs `alembic upgrade head` before serving |
+| Agent deps pinned in `research-agent/requirements.lock` (from a Linux build) | Reproducible images; pyproject keeps loose ranges for dev |
+| Containers: non-root uid 10001, read-only root FS, `/tmp` tmpfs, no-new-privileges | A compromised process cannot modify the image or escalate |
 | Caddy for TLS | Automatic HTTPS, one config file |
 | Oracle Always Free VM | $0 host that fits all services |
 

@@ -16,11 +16,11 @@
 - [x] Manual attack check passes
 
 ## M2 Reliable
-- [ ] Alembic baseline; remove `create_all`
-- [ ] `asyncio.to_thread` for DDG, PyMuPDF, yfinance
-- [ ] Readiness checks (DB, agent) + compose healthchecks
-- [ ] Non-root Docker users; pin agent deps
-- [ ] PyJWT + bcrypt replace python-jose + passlib
+- [x] Alembic baseline; remove `create_all`
+- [x] `asyncio.to_thread` for DDG, PyMuPDF, yfinance
+- [x] Readiness checks (DB, agent) + compose healthchecks
+- [x] Non-root Docker users; pin agent deps
+- [x] PyJWT + bcrypt replace python-jose + passlib
 
 ## M3 Product complete
 - [ ] Email verification on sign-up (removes 409 "already registered" account enumeration)

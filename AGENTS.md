@@ -17,7 +17,7 @@ Shared by Claude Code, Codex, Cursor and Copilot.
 | Frontend dev | `cd frontend && npm ci && npm run dev` |
 | Frontend build | `cd frontend && npm run build` |
 | Tests | `cd backend && pytest` · `cd research-agent && pytest` (added in M4) |
-| Migrations | `cd backend && alembic upgrade head` (added in M2) |
+| Migrations | `cd backend && alembic upgrade head`  |
 
 ## Conventions
 - Errors: `raise HTTPException(status.X, "msg")`; never send `str(e)` to clients.

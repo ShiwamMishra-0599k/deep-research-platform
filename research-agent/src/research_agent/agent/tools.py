@@ -90,8 +90,12 @@ async def web_search(query: str) -> str:
         # DuckDuckGo last resort
         try:
             from duckduckgo_search import DDGS
-            with DDGS() as ddgs:
-                results = list(ddgs.text(query, max_results=5))
+
+            def _ddg() -> list[dict]:
+                with DDGS() as ddgs:
+                    return list(ddgs.text(query, max_results=5))
+
+            results = await asyncio.to_thread(_ddg)  # sync client: keep it off the event loop
             lines = []
             for i, r in enumerate(results, 1):
                 lines.append(f"{i}. **{r.get('title', '')}**\n   {r.get('body', '')[:300]}\n   Source: {r.get('href', '')}")
@@ -136,9 +140,12 @@ async def read_webpage(url: str) -> str:
             try:
                 import fitz  # pymupdf
                 content = await safe_get(url)
-                doc = fitz.open(stream=content, filetype="pdf")
-                text = "\n".join(page.get_text() for page in doc)
-                return text[:8000]
+
+                def _pdf_text() -> str:
+                    with fitz.open(stream=content, filetype="pdf") as doc:
+                        return "\n".join(page.get_text() for page in doc)
+
+                return (await asyncio.to_thread(_pdf_text))[:8000]
             except Exception as e:
                 logger.warning("PyMuPDF failed for %s: %s", url, e)
 
@@ -157,6 +164,9 @@ async def wiki_search(query: str) -> str:
     cache_key = f"research:wiki:{_hash(query)}"
 
     async def _fetch() -> str:
+        return await asyncio.to_thread(_wiki_lookup)  # both wiki clients are sync
+
+    def _wiki_lookup() -> str:
         try:
             import wikipediaapi
             wiki = wikipediaapi.Wikipedia(
@@ -425,8 +435,7 @@ async def get_stock_price(symbol: str) -> str:
         try:
             import yfinance as yf
             for sym in candidates:
-                ticker = yf.Ticker(sym)
-                info = ticker.info
+                info = await asyncio.to_thread(lambda s=sym: yf.Ticker(s).info)  # sync HTTP
                 result = _build_stock_result(sym, info)
                 if result:
                     structured, readable = result

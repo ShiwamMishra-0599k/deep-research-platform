@@ -41,6 +41,9 @@ services:
       context: ./research-agent
       dockerfile: Dockerfile
     container_name: lumen-research-agent
+    read_only: true  # root FS immutable; only /tmp is writable
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     env_file:
       - ./research-agent/.env
@@ -48,6 +51,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
       PORT: 8004
+      HOME: /tmp  # libraries (yfinance) write caches under $HOME
     ports:
       - "127.0.0.1:8004:8004"
     depends_on:
@@ -59,6 +63,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: lumen-backend
+    read_only: true  # root FS immutable; only /tmp is writable
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://lumen:${POSTGRES_PASSWORD}@postgres:5432/lumen
@@ -79,7 +86,7 @@ services:
       redis:
         condition: service_healthy
       research-agent:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   postgres_data:

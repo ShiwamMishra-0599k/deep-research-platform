@@ -1,22 +1,29 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
+import jwt
 
 from .config import settings
 from .models import User
 
-_pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 _ALG = "HS256"
 
 
+def _pw_bytes(plain: str) -> bytes:
+    # bcrypt reads at most 72 bytes; passlib truncated the same way, so old hashes still match
+    return plain.encode()[:72]
+
+
 def hash_password(plain: str) -> str:
-    return _pwd_ctx.hash(plain)
+    return bcrypt.hashpw(_pw_bytes(plain), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return _pwd_ctx.verify(plain, hashed)
+    try:
+        return bcrypt.checkpw(_pw_bytes(plain), hashed.encode())
+    except ValueError:  # malformed stored hash
+        return False
 
 
 def issue_token(user: User) -> str:
@@ -34,6 +41,8 @@ def issue_token(user: User) -> str:
 
 def decode_token(token: str) -> dict | None:
     try:
-        return jwt.decode(token, settings.jwt_secret, algorithms=[_ALG])
-    except JWTError:
+        return jwt.decode(
+            token, settings.jwt_secret, algorithms=[_ALG], options={"require": ["exp", "jti", "sub"]}
+        )
+    except jwt.PyJWTError:
         return None
