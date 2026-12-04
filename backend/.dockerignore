@@ -1,0 +1,9 @@
+# Secrets never enter the build context (passed at runtime via env_file)
+.env
+.env.*
+!.env.example
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+tests

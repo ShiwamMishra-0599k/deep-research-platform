@@ -39,3 +39,9 @@
 - Live checks (NVIDIA free API, $0): Kimi streaming ok; tool call + reasoning_content round trip ok (`scripts/smoke_llm.py`); fallback `mistralai/mistral-large-4-1t-a52b` ok; rerank `nvidia/nemotron-3.5-rerank-1b` ok and ranks the relevant hit first (the 2b model has no NVIDIA endpoint: 404).
 - `.env` fixes: NVIDIA and OpenRouter key values were in each other's lines (swapped back); paid `OPENROUTER_MODEL` replaced with the free default; `FALLBACK_MODEL` set.
 - Not verified: full Docker stack (Docker not installed on this machine). Free-tier Kimi queue sometimes returns 503 "Overloaded"; retries + fallback cover it.
+
+## 2026-12-05 — Docker E2E
+- Rerank model set by `RERANK_MODEL` alone (URL derived). 8b vs 1b on 3 queries: same top hit on all, one 2nd/3rd swap; 1b median 762 ms vs 949 ms, so 1b stays default.
+- Retry policy: 503/5xx/connection -> one retry after 1 s, then FALLBACK_MODEL; 429 -> exponential backoff + jitter (up to LLM_MAX_RETRIES). Logs show `answered_by=<model>` and masked error text.
+- `OPENROUTER_API_KEY` blank: agent ready, uses Kimi + Mistral fallback. `.env` added to backend and research-agent `.dockerignore`; no `.env` or key inside images.
+- Full stack up (5 services healthy), UI via Vite on 127.0.0.1:5173. E2E RBI question: 165.8 s total, answered by Mistral Large 4 on all 4 model calls because Kimi's free tier returned 503 "overloaded" each time.

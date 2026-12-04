@@ -62,8 +62,12 @@ class Settings(BaseSettings):
     # Tavily (fallback web search)
     # Optional NVIDIA rerank of search results; blank key = skip. Check the model id and URL on your build.nvidia.com model page.
     NVIDIA_API_KEY: str = ""
-    RERANK_MODEL: str = "nvidia/nemotron-3.5-rerank-1b"
-    RERANK_URL: str = "https://ai.api.nvidia.com/v1/retrieval/nvidia/nemotron-3.5-rerank-1b/reranking"
+    RERANK_MODEL: str = "nvidia/nemotron-3.5-rerank-1b"  # or nvidia/nemotron-3.5-rerank-8b (slower, same top hits in tests)
+    RERANK_URL: str = ""  # blank = derived from RERANK_MODEL
+
+    @property
+    def rerank_url(self) -> str:
+        return self.RERANK_URL or f"https://ai.api.nvidia.com/v1/retrieval/{self.RERANK_MODEL}/reranking"
     TAVILY_API_KEY: str = ""
     TAVILY_MAX_RESULTS: int = 5
     TAVILY_SEARCH_DEPTH: str = "advanced"

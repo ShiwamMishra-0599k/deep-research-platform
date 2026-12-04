@@ -6,7 +6,9 @@ log or return the API key.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import random
 import re
 import time
 from typing import Any
@@ -33,6 +35,12 @@ def mask(text: object, key: str | None = None) -> str:
     return re.sub(r"nvapi-[A-Za-z0-9_\-]{6,}", "nvapi-****", out)
 
 
+def _describe(e: BaseException) -> str:
+    """Class, HTTP status and a short masked message, for logs only."""
+    status = getattr(e, "status_code", None)
+    return mask(f"{type(e).__name__}{f' {status}' if status else ''}: {str(e)[:200]}")
+
+
 def _is_transient(exc: BaseException) -> bool:
     return isinstance(exc, (openai.RateLimitError, openai.APIConnectionError, openai.APITimeoutError)) or (
         isinstance(exc, openai.APIStatusError) and exc.status_code >= 500
@@ -56,15 +64,17 @@ class LLMLog(BaseCallbackHandler):
     def on_llm_end(self, response, *, run_id, **kwargs):
         t0 = self._t0.pop(run_id, None)
         first = self._first.pop(run_id, None)
-        usage = {}
+        usage, answered = {}, self.model
         try:
-            usage = response.generations[0][0].message.usage_metadata or {}
-        except Exception:  # usage is best-effort logging only
+            msg = response.generations[0][0].message
+            usage = msg.usage_metadata or {}
+            answered = msg.response_metadata.get("model_name") or answered  # the model that actually replied
+        except Exception:  # best-effort logging only
             pass
         if t0 is not None:
             logger.info(
-                "llm model=%s role=%s latency=%.2fs ttft=%s tokens_in=%s tokens_out=%s",
-                self.model, self.role, time.monotonic() - t0,
+                "llm answered_by=%s role=%s latency=%.2fs ttft=%s tokens_in=%s tokens_out=%s",
+                answered, self.role, time.monotonic() - t0,
                 f"{first - t0:.2f}s" if first else "n/a",
                 usage.get("input_tokens"), usage.get("output_tokens"),
             )
@@ -112,29 +122,64 @@ class KimiChat(ChatOpenAI):
                     dst["reasoning_content"] = src.additional_kwargs["reasoning_content"]
         return payload
 
-    # -- fallback after the SDK's own retries are used up -------------------------------
+    # -- retry policy (primary only; SDK retries are off for it) -------------------------
+    # 429: exponential backoff + jitter, up to rate_retries. 5xx/overload/connection: one
+    # retry after overload_delay, then the fallback model at once.
+    rate_retries: int = 4
+    overload_delay: float = 1.0
+
+    def _next_delay(self, e: BaseException, attempt: int, overload_retried: bool) -> float | None:
+        if isinstance(e, openai.RateLimitError):
+            return min(30.0, 2.0**attempt) * (0.5 + random.random() / 2) if attempt < self.rate_retries else None
+        if _is_transient(e) and not overload_retried:
+            return self.overload_delay
+        return None
+
+    def _give_up(self, e: BaseException) -> bool:
+        if self.fallback is None or not _is_transient(e):
+            return True
+        logger.warning("llm primary %s failed (%s); switching to fallback %s",
+                       self.model_name, _describe(e), self.fallback.model_name)
+        return False
+
     # shortcut: async only (the agent is async); add _generate/_stream if sync use appears.
     async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
-        try:
-            return await super()._agenerate(messages, stop, run_manager, **kwargs)
-        except Exception as e:
-            if self.fallback is None or not _is_transient(e):
-                raise
-            logger.warning("llm primary %s failed (%s); using fallback %s", self.model_name, type(e).__name__, self.fallback.model_name)
-            return await self.fallback._agenerate(messages, stop, run_manager, **kwargs)
+        attempt, overload_retried = 0, False
+        while True:
+            try:
+                return await super()._agenerate(messages, stop, run_manager, **kwargs)
+            except Exception as e:
+                delay = self._next_delay(e, attempt, overload_retried)
+                if delay is None:
+                    if self._give_up(e):
+                        raise
+                    return await self.fallback._agenerate(messages, stop, run_manager, **kwargs)
+                overload_retried = overload_retried or not isinstance(e, openai.RateLimitError)
+                attempt += 1
+                logger.info("llm %s %s; retry in %.1fs", self.model_name, _describe(e), delay)
+                await asyncio.sleep(delay)
 
     async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
-        started = False
-        try:
-            async for chunk in super()._astream(messages, stop, run_manager, **kwargs):
-                started = True
-                yield chunk
-        except Exception as e:
-            if started or self.fallback is None or not _is_transient(e):
-                raise
-            logger.warning("llm primary %s failed (%s); using fallback %s", self.model_name, type(e).__name__, self.fallback.model_name)
-            async for chunk in self.fallback._astream(messages, stop, run_manager, **kwargs):
-                yield chunk
+        attempt, overload_retried = 0, False
+        while True:
+            started = False
+            try:
+                async for chunk in super()._astream(messages, stop, run_manager, **kwargs):
+                    started = True
+                    yield chunk
+                return
+            except Exception as e:
+                delay = None if started else self._next_delay(e, attempt, overload_retried)
+                if delay is None:
+                    if started or self._give_up(e):
+                        raise
+                    async for chunk in self.fallback._astream(messages, stop, run_manager, **kwargs):
+                        yield chunk
+                    return
+                overload_retried = overload_retried or not isinstance(e, openai.RateLimitError)
+                attempt += 1
+                logger.info("llm %s %s; retry in %.1fs", self.model_name, _describe(e), delay)
+                await asyncio.sleep(delay)
 
 
 def nvidia_enabled(s: Settings | None = None) -> bool:
@@ -160,7 +205,9 @@ def _make(s: Settings, model: str, role: str, *, reasoning: bool, fallback: Kimi
         base_url=s.NVIDIA_BASE_URL,
         temperature=s.LLM_TEMPERATURE,
         max_tokens=max_tokens,
-        max_retries=s.LLM_MAX_RETRIES,
+        # primary: our own retry policy (KimiChat._next_delay); fallback: the SDK's backoff
+        max_retries=0 if fallback is not None or reasoning else s.LLM_MAX_RETRIES,
+        rate_retries=s.LLM_MAX_RETRIES,
         timeout=s.LLM_TIMEOUT_SECONDS,
         streaming=True,
         stream_usage=True,

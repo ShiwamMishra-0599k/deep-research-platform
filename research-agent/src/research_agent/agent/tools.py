@@ -40,7 +40,7 @@ async def _rank_format(query: str, items: list[dict]) -> str:
         try:
             async with httpx.AsyncClient(timeout=10) as client:
                 resp = await client.post(
-                    settings.RERANK_URL,
+                    settings.rerank_url,
                     headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
                     json={
                         "model": settings.RERANK_MODEL,
@@ -51,6 +51,8 @@ async def _rank_format(query: str, items: list[dict]) -> str:
                 resp.raise_for_status()
                 order = [r["index"] for r in sorted(resp.json()["rankings"], key=lambda r: -r["logit"])]
                 items = [items[i] for i in order if 0 <= i < len(items)] or items
+                logger.info("rerank model=%s n=%d latency=%.2fs", settings.RERANK_MODEL, len(items),
+                            resp.elapsed.total_seconds())
         except Exception as e:
             logger.warning("Rerank failed, keeping provider order: %s", e)
     return "\n\n".join(

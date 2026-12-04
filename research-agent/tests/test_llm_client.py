@@ -53,23 +53,57 @@ def test_fallback_model_gets_no_reasoning_fields(cfg, monkeypatch):
     assert "reasoning_content" not in payload["messages"][0]
 
 
-def test_falls_back_on_503_after_retries(cfg, monkeypatch):
+def _ok(model, text):
+    return httpx.Response(200, json={"id": "1", "object": "chat.completion", "created": 0, "model": model,
+        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]})
+
+
+def _wire(cfg, monkeypatch, primary_replies):
+    """Primary answers from `primary_replies` in order; fallback always answers. Returns (model, seen)."""
+    import json
     monkeypatch.setattr(cfg, "FALLBACK_MODEL", "mistralai/fallback")
-    monkeypatch.setattr(cfg, "LLM_MAX_RETRIES", 0)
-    seen = []
+    seen, replies = [], list(primary_replies)
 
     def handler(req):
-        model = __import__("json").loads(req.content)["model"]
+        model = json.loads(req.content)["model"]
         seen.append(model)
         if model == cfg.MAIN_MODEL:
-            return httpx.Response(503, json={"error": "down"})
-        return httpx.Response(200, json={"id": "1", "object": "chat.completion", "created": 0, "model": model,
-            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "from fallback"}}]})
+            return replies.pop(0)
+        return _ok(model, "from fallback")
 
     m = llm_client.build_chat_model("writer")
-    m.streaming = False
-    m.fallback.streaming = False
+    m.streaming = m.fallback.streaming = False
+    m.overload_delay = 0
     for mm in (m, m.fallback):
         mm.root_async_client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url=cfg.NVIDIA_BASE_URL)
+    return m, seen
+
+
+def test_503_retries_once_then_falls_back(cfg, monkeypatch):
+    down = lambda: httpx.Response(503, json={"message": "Overloaded"})
+    m, seen = _wire(cfg, monkeypatch, [down(), down(), down()])
     out = asyncio.run(m.ainvoke("hi"))
-    assert out.content == "from fallback" and seen == [cfg.MAIN_MODEL, "mistralai/fallback"]
+    assert out.content == "from fallback"
+    assert seen == [cfg.MAIN_MODEL, cfg.MAIN_MODEL, "mistralai/fallback"]
+
+
+def test_503_then_ok_stays_on_primary(cfg, monkeypatch):
+    m, seen = _wire(cfg, monkeypatch, [httpx.Response(503, json={}), _ok(cfg.MAIN_MODEL, "kimi")])
+    assert asyncio.run(m.ainvoke("hi")).content == "kimi" and "mistralai/fallback" not in seen
+
+
+def test_429_backs_off_longer_and_stays_on_primary(cfg, monkeypatch):
+    sleeps = []
+    real_next = llm_client.KimiChat._next_delay
+
+    def spy(self, e, attempt, overload_retried):
+        d = real_next(self, e, attempt, overload_retried)
+        sleeps.append(d)
+        return 0 if d is not None else None  # record the policy's delay, don't actually wait
+
+    monkeypatch.setattr(llm_client.KimiChat, "_next_delay", spy)
+    limited = lambda: httpx.Response(429, json={"message": "rate"})
+    m, seen = _wire(cfg, monkeypatch, [limited(), limited(), limited(), _ok(cfg.MAIN_MODEL, "kimi")])
+    assert asyncio.run(m.ainvoke("hi")).content == "kimi"
+    assert seen.count(cfg.MAIN_MODEL) == 4 and "mistralai/fallback" not in seen
+    assert sleeps[0] <= 1 and sleeps[2] >= 2  # 1s*jitter, then 4s*jitter: backoff grows
