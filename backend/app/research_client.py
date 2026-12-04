@@ -26,7 +26,7 @@ async def stream_research(
             "POST",
             f"{settings.research_agent_url}/research",
             json=body,
-            headers={"Accept": "text/event-stream"},
+            headers={"Accept": "text/event-stream", "X-Internal-Key": settings.internal_api_key},
         ) as resp:
             if resp.status_code // 100 != 2:
                 body_text = await resp.aread()

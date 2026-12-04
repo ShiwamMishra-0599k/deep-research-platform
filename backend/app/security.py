@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
@@ -24,6 +25,7 @@ def issue_token(user: User) -> str:
         "sub": user.email,
         "uid": str(user.id),
         "name": user.name,
+        "jti": uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=settings.jwt_expiration_minutes)).timestamp()),
     }

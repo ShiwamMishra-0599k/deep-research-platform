@@ -1,12 +1,12 @@
 """FastAPI server — Redis lifespan + POST /research SSE endpoint."""
 from __future__ import annotations
 
+import hmac
 import logging
 from contextlib import asynccontextmanager
 
 import coloredlogs
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 
@@ -21,6 +21,11 @@ from research_agent.infrastructure.redis_client import (
 settings = get_settings()
 coloredlogs.install(level=settings.LOG_LEVEL)
 logger = logging.getLogger(__name__)
+
+
+def require_internal_key(x_internal_key: str = Header(default="")) -> None:
+    if not hmac.compare_digest(x_internal_key.encode(), settings.INTERNAL_API_KEY.encode()):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unauthorized")
 
 
 @asynccontextmanager
@@ -41,14 +46,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    Instrumentator().instrument(app).expose(app)
+    # Server-to-server only: no CORS, and metrics need the internal key too.
+    Instrumentator().instrument(app).expose(app, dependencies=[Depends(require_internal_key)])
 
     @app.get("/health", tags=["health"])
     async def health():
@@ -60,8 +59,9 @@ def create_app() -> FastAPI:
         try:
             await get_redis().ping()
             checks["redis"] = "ok"
-        except Exception as e:
-            checks["redis"] = f"error: {e}"
+        except Exception:
+            logger.exception("redis readiness check failed")
+            checks["redis"] = "error"
         checks["openrouter"] = "configured" if settings.OPENROUTER_API_KEY else "missing"
         checks["openai"] = "configured" if settings.OPENAI_API_KEY else "missing"
         checks["exa"] = "configured" if settings.EXA_API_KEY else "missing"
@@ -75,7 +75,7 @@ def create_app() -> FastAPI:
             status_code=200 if all_ok else 503,
         )
 
-    @app.post("/research", tags=["research"])
+    @app.post("/research", tags=["research"], dependencies=[Depends(require_internal_key)])
     async def research(req: ResearchRequest):
         """Stream research progress as SSE.
 

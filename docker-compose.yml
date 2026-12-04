@@ -1,3 +1,5 @@
+# Dev stack. Every port binds to 127.0.0.1 only; production (M5) publishes only Caddy.
+# Secrets come from ./.env (copy .env.example). Compose refuses to start if any is missing.
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,9 +8,9 @@ services:
     environment:
       POSTGRES_DB: lumen
       POSTGRES_USER: lumen
-      POSTGRES_PASSWORD: lumen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,8 +23,11 @@ services:
     image: redis:7-alpine
     container_name: lumen-redis
     restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -40,10 +45,11 @@ services:
     env_file:
       - ./research-agent/.env
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
       PORT: 8004
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
     depends_on:
       redis:
         condition: service_healthy
@@ -55,15 +61,22 @@ services:
     container_name: lumen-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://lumen:lumen@postgres:5432/lumen
+      DATABASE_URL: postgresql+psycopg://lumen:${POSTGRES_PASSWORD}@postgres:5432/lumen
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
       RESEARCH_AGENT_URL: http://research-agent:8004
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-prod-use-a-long-random-string-at-least-32-bytes}
-      JWT_EXPIRATION_MINUTES: 1440
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRATION_MINUTES: 60
       CORS_ALLOWED_ORIGINS: http://localhost:5173
+      # Trust X-Forwarded-For only from the reverse proxy, so rate limits see real client IPs.
+      # Dev has no proxy. Prod (M5) sets this to Caddy's address; never "*" (lets clients fake IPs).
+      FORWARDED_ALLOW_IPS: 127.0.0.1
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       research-agent:
         condition: service_started

@@ -1,0 +1,45 @@
+# Architecture
+
+```
+Browser ──HTTPS──► Caddy (TLS, headers, static frontend)
+                     │ /api
+                     ▼
+              backend (FastAPI :8080) ──► Postgres 16
+                     │ X-Internal-Key, internal network only
+                     ▼
+              research-agent (FastAPI + LangGraph :8004) ──► Redis 7 (cache, rate limits)
+                     │
+                     ▼ public internet only (SSRF guard)
+              LLM (OpenRouter) · search (Exa/Tavily/DDG) · Jina · Wikipedia · OSM · RSS · prices
+```
+
+## Components
+| Service | Path | Stack | Role |
+|---|---|---|---|
+| frontend | `frontend/` | React 18, Vite 5, TS, Tailwind, Zustand, react-markdown, Leaflet | UI; auth token in `Authorization` header; SSE via `@microsoft/fetch-event-source` |
+| backend | `backend/app/` | FastAPI, SQLAlchemy 2, Postgres (psycopg 3), Alembic, JWT, bcrypt | Auth, conversations, SSE proxy that persists messages (`routers/research.py`) |
+| research-agent | `research-agent/src/research_agent/` | FastAPI, LangGraph, LangChain, Redis, httpx, PyMuPDF | Runs tool-using agent, emits checkpoint/blocks/clarification/error/done SSE events |
+
+## Data model (backend/app/models.py)
+`User(id, email, name, password_hash)` → `Conversation(id, user_id, title, created_at, updated_at)` → `Message(id, conversation_id, role, content, blocks JSONB, sources, follow_ups, created_at)`.
+
+## Security boundaries
+1. Internet → Caddy: only 80/443 exposed.
+2. Caddy → backend: JWT (HS256, 1h, `token_version` revocation), rate limits in Redis.
+3. backend → agent: shared `INTERNAL_API_KEY`, internal Docker network, no published port.
+4. agent → internet: URL guard rejects non-http(s), private/loopback/link-local/metadata IPs, re-checks each redirect, size/time caps.
+5. Postgres/Redis: internal network, passwords from env; app refuses to start with defaults.
+
+## Decisions
+| Decision | Why |
+|---|---|
+| Keep 3 services | Agent is heavy (LangChain/PyMuPDF) and isolated from user data |
+| Rate limits + token revocation in existing Redis (`backend/app/limits.py`) | ~50 lines; only adds the `redis` client to the backend. Fails closed (503) if Redis is down |
+| SSRF guard pins the validated IP (`research-agent/.../infrastructure/url_guard.py`) | Blocks DNS rebinding; each redirect re-checked |
+| Test-only deps: `fakeredis`, `pytest` (backend `requirements-dev.txt`) | Redis-backed limits tested without a server |
+| PyJWT + bcrypt replace python-jose + passlib | Both old libs are unmaintained |
+| Alembic replaces `create_all` | Safe schema changes on live data |
+| Caddy for TLS | Automatic HTTPS, one config file |
+| Oracle Always Free VM | $0 host that fits all services |
+
+Adding a library or changing folder structure requires a row in this table.

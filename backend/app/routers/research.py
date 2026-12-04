@@ -8,9 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import SessionLocal, get_db
 from ..deps import get_current_user
 from ..models import Conversation, Message, Role, User
+from ..limits import hit
 from ..research_client import stream_research
 from ..schemas import QueryRequest
 
@@ -35,7 +37,15 @@ def _owned(db: Session, user: User, conv_id: uuid.UUID) -> Conversation:
     return conv
 
 
-@router.post("/{conv_id}/query")
+def query_limits(user: User = Depends(get_current_user)) -> None:
+    """Plain `def` so FastAPI runs the blocking Redis calls in a thread, off the event loop.
+    Per-user limits first so one user's rejected calls don't eat the global budget."""
+    hit(f"query-min:{user.id}", settings.query_per_minute, 60)
+    hit(f"query-day:{user.id}", settings.query_per_day, 86400)
+    hit("query-global", settings.global_query_per_day, 86400)
+
+
+@router.post("/{conv_id}/query", dependencies=[Depends(query_limits)])
 async def query_conversation(
     conv_id: uuid.UUID,
     req: QueryRequest,
@@ -114,9 +124,13 @@ async def query_conversation(
                     had_error = True
                     error_msg = node.get("content", "Unknown error") or "Unknown error"
 
-        except Exception as e:
-            log.exception("research stream failed")
-            yield _sse("error", json.dumps({"status": "failed", "content": str(e)}))
+        except Exception:
+            request_id = uuid.uuid4().hex[:12]
+            log.exception("research stream failed request_id=%s", request_id)
+            yield _sse("error", json.dumps({
+                "status": "failed",
+                "content": f"Research failed. Please try again. (ref {request_id})",
+            }))
             return
 
         # Persist assistant message in a fresh session — the request-scoped one is closed by now.

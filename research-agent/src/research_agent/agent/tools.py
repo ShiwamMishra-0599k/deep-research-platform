@@ -10,6 +10,7 @@ from langchain_core.tools import tool
 
 from research_agent.config import get_settings
 from research_agent.infrastructure.redis_client import cache_get, cache_set
+from research_agent.infrastructure.url_guard import UnsafeURLError, resolve_public, safe_get
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -110,6 +111,11 @@ async def read_webpage(url: str) -> str:
     the full article content, government PDFs (RBI/SEBI/Ministry docs), annual reports.
     Handles PDFs automatically."""
 
+    try:
+        await resolve_public(url)
+    except UnsafeURLError:
+        return f"Refused to read {url}: only public http(s) addresses are allowed."
+
     cache_key = f"research:page:{_hash(url)}"
 
     async def _fetch() -> str:
@@ -129,10 +135,8 @@ async def read_webpage(url: str) -> str:
         if url.lower().endswith(".pdf") or "pdf" in url.lower():
             try:
                 import fitz  # pymupdf
-                async with httpx.AsyncClient(timeout=30) as client:
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-                doc = fitz.open(stream=resp.content, filetype="pdf")
+                content = await safe_get(url)
+                doc = fitz.open(stream=content, filetype="pdf")
                 text = "\n".join(page.get_text() for page in doc)
                 return text[:8000]
             except Exception as e:

@@ -22,3 +22,7 @@ frontend/.vite/
 
 # OS
 .DS_Store
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+frontend/tsconfig.tsbuildinfo

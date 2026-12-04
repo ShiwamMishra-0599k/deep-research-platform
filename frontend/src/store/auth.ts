@@ -49,6 +49,10 @@ export const useAuth = create<AuthState>((set) => ({
   },
 
   logout: () => {
+    // Revoke server-side; clear locally even if the call fails.
+    // Header passed explicitly: the interceptor runs async, after the token is cleared below.
+    const token = localStorage.getItem("auth_token");
+    if (token) api.post("/auth/logout", null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
     localStorage.removeItem("auth_token");
     localStorage.removeItem("auth_user");
     set({ user: null });
