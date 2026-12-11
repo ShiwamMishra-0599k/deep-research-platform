@@ -1,0 +1,2 @@
+# Empty TAVILY_API_KEY= in .env.example; the scanner matched the next line.
+21dc5b8ffc3e02fa073c8d701b696a5a4b3e80e8:research-agent/.env.example:generic-api-key:23
