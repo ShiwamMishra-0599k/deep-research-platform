@@ -231,3 +231,20 @@ def test_readiness_reports_failures_without_details(client, monkeypatch):
     assert r.status_code == 503
     assert r.json()["checks"] == {"db": "error", "redis": "ok", "agent": "error"}
     assert "supersecret" not in r.text
+
+
+def test_register_per_ip_limit(client, monkeypatch):
+    monkeypatch.setattr("app.mailer.account_exists", lambda *a: None)  # the mocked db "finds" every email
+    codes = [
+        client.post("/api/auth/register", json={"email": f"n{i}@example.com", "password": "long-enough-pw", "name": "N"}).status_code
+        for i in range(6)
+    ]
+    assert codes == [202] * 5 + [429]
+
+
+def test_expired_token_rejected(client, user):
+    import jwt
+    from app.config import settings
+
+    t = jwt.encode({"sub": user.email, "jti": "x", "exp": 1}, settings.jwt_secret, algorithm="HS256")
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {t}"}).status_code == 401
