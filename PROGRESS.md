@@ -45,3 +45,20 @@
 - Retry policy: 503/5xx/connection -> one retry after 1 s, then FALLBACK_MODEL; 429 -> exponential backoff + jitter (up to LLM_MAX_RETRIES). Logs show `answered_by=<model>` and masked error text.
 - `OPENROUTER_API_KEY` blank: agent ready, uses Kimi + Mistral fallback. `.env` added to backend and research-agent `.dockerignore`; no `.env` or key inside images.
 - Full stack up (5 services healthy), UI via Vite on 127.0.0.1:5173. E2E RBI question: 165.8 s total, answered by Mistral Large 4 on all 4 model calls because Kimi's free tier returned 503 "overloaded" each time.
+
+## 2026-12-10 — M4 tests and CI
+- pytest: added IDOR (real SQL on SQLite), sign-up rate limit, expired token. Backend 42, agent 54 passing.
+- Playwright account journey passes against the Docker stack with Mailpit (no model call).
+- `.github/workflows/ci.yml`: tests, build, pip-audit, npm audit, gitleaks, E2E. Not yet run on GitHub (nothing pushed).
+- Audits found vulnerable PyJWT, Starlette, react-router and Vite; upgraded.
+- `.gitleaksignore` covers one false positive (empty `TAVILY_API_KEY=`).
+- Left in M4: `/ponytail-review`.
+
+## 2026-12-11 — M4 closed
+- Docker startup check: research-agent and the full stack came up healthy with throwaway CI settings (`docker compose up --wait`, scratchpad copy, real `.env` untouched). Stack stopped after.
+- gitleaks (v8.30.1) on git history: 7 commits, no leaks. Linux (Node 22) `npm ci`, build and `npm audit --audit-level=high`: clean.
+- Found by the check: the agent logged the Redis URL with its password. Now logs host, port and db only; test `research-agent/tests/test_redis_log.py`.
+- Review fixes: gitleaks image pinned to `v8.30.1`; `timeout-minutes: 20` on all four CI jobs; `engines.node >=22.12` (Vite 8's minimum); E2E Mailpit poll timeout 20 s; E2E header notes the 5 sign-ups/hour limit.
+- Tests: backend 42, agent 55 passing; frontend builds. `/ponytail-review` clean. CI workflow still not run on GitHub (nothing pushed).
+- `.claude/rules/task-loop.md` replaced with the new commit-per-task loop.
+- Next: M5 (deploy).

@@ -32,10 +32,10 @@
 - [x] $0 per query verified live (2026-12-04: answer in 15 s, OpenRouter usage $0)
 
 ## M4 Tested and gated
-- [ ] Browser E2E: sign-up, verify, sign-in, reset, delete (Playwright)
-- [ ] pytest: auth, IDOR, tokens, rate limits, SSRF, internal key, secret check
-- [ ] GitHub Actions: tests, build, pip-audit, npm audit, gitleaks
-- [ ] `/ponytail-review` clean
+- [x] Browser E2E: sign-up, verify, sign-in, reset, delete (Playwright)
+- [x] pytest: auth, IDOR, tokens, rate limits, SSRF, internal key, secret check
+- [x] GitHub Actions: tests, build, pip-audit, npm audit, gitleaks
+- [x] `/ponytail-review` clean
 
 ## M5 Deployed
 - [ ] Caddyfile (TLS, HSTS, CSP, headers, body limit)

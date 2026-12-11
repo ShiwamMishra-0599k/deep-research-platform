@@ -16,7 +16,7 @@ Shared by Claude Code, Codex, Cursor and Copilot.
 | Agent dev | `cd research-agent && pip install -e . && uvicorn research_agent.server:create_app --factory --port 8004` |
 | Frontend dev | `cd frontend && npm ci && npm run dev` |
 | Frontend build | `cd frontend && npm run build` |
-| Tests | `cd backend && pytest` · `cd research-agent && pytest` (added in M4) |
+| Tests | `cd backend && pytest` · `cd research-agent && pytest` · `cd frontend && npm run e2e` (needs the stack up) |
 | Migrations | `cd backend && alembic upgrade head`  |
 
 ## Conventions

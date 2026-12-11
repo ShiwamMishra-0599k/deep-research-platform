@@ -54,3 +54,7 @@ Adding a library or changing folder structure requires a row in this table.
 
 ## LLM provider (added 2026-12-05)
 All model calls go through `research-agent/src/research_agent/llm_client.py`. If `NVIDIA_API_KEY` and `MAIN_MODEL` are set, the agent and follow-ups use NVIDIA's OpenAI-compatible endpoint (Kimi, roles: writer, checker); otherwise OpenRouter, then OpenAI (opt-in). The key is read only by the research-agent container; the browser talks to our backend only. Reasoning text and internal prompts are never streamed to the client. No new dependency: `langchain-openai` is already installed.
+
+## M4 dependency changes
+- `@playwright/test` (frontend dev): browser E2E of the account journey.
+- Security upgrades for the CI audit gate: FastAPI 0.166.0 (Starlette 1.x), PyJWT 2.15.0, react-router-dom 7, Vite 8 with plugin-react 6.
