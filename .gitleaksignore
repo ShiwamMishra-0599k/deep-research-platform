@@ -1,2 +1,20 @@
+# Only exact fingerprints (commit:file:rule:line), each checked by hand on 2026-12-11. No path or rule ignores.
+# All are old commits on other branches or earlier history; none is a real credential.
+
 # Empty TAVILY_API_KEY= in .env.example; the scanner matched the next line.
 21dc5b8ffc3e02fa073c8d701b696a5a4b3e80e8:research-agent/.env.example:generic-api-key:23
+# Same empty TAVILY_API_KEY= placeholder, in the first commit.
+fb59e2c954d3c5a9465ca1bd729e5ac75ad12a87:research-agent/.env.example:generic-api-key:23
+
+# Fake string "Sup3rLeakyCsrf" that a test asserts is NOT leaked in an error message.
+2ef70d4fb0ecccdad40c2e9fb9dfdbde02c914ad:backend/tests/test_csrf.py:generic-api-key:243
+
+# Placeholder POSTGRES_PASSWORD (sequential digits) in an old CI file and local runner. The file's own
+# comment says: "not secrets and never used to run anything". Only on release-readiness/ci-validation.
+d27196a3488648ff3b687b92f816a300427d050f:.github/workflows/ci.yml:generic-api-key:149
+d27196a3488648ff3b687b92f816a300427d050f:scripts/ci_local.py:generic-api-key:84
+
+# Throwaway test-account password "failure-test-pw1" in an old integration harness.
+cce6225f213c3e13bc11a3c73a1969275ef8863e:e2e/failure_tests.py:generic-api-key:111
+cce6225f213c3e13bc11a3c73a1969275ef8863e:e2e/failure_tests.py:generic-api-key:257
+cce6225f213c3e13bc11a3c73a1969275ef8863e:e2e/failure_tests.py:generic-api-key:264
