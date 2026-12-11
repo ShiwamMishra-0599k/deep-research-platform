@@ -62,3 +62,9 @@
 - Tests: backend 42, agent 55 passing; frontend builds. `/ponytail-review` clean. CI workflow still not run on GitHub (nothing pushed).
 - `.claude/rules/task-loop.md` replaced with the new commit-per-task loop.
 - Next: M5 (deploy).
+
+## 2026-12-11 — first CI run on GitHub
+- Pushed `feat/kimi-main-llm`; CI ran. Backend, frontend build/audit and E2E passed. Two jobs failed: agent `pip-audit` and the gitleaks scan.
+- Local clone was shallow, so my earlier "full history" scan only saw 15 commits. Now unshallowed (57 commits); gitleaks on all refs gives the same 7 findings CI reported. All 7 are test values, a placeholder password or an empty key, in old commits on other branches. Added their 7 exact fingerprints (with reasons) to `.gitleaksignore`; no path or rule ignores. The hardcoded placeholder `POSTGRES_PASSWORD` exists only on `release-readiness/ci-validation`; our `ci.yml` already generates secrets with `openssl rand`.
+- orjson 3.13.0 (via langsmith and langgraph-sdk) has four advisories, PYSEC-2026-4403 to 4406. OSV shows every release from 3.11.5 to 3.13.0 is hit by at least one, and PyPI has nothing newer. **No upstream fix yet, recheck by 2027-01-11.** The agent `pip-audit` step ignores exactly these four IDs and nothing else (comment in `ci.yml`). Remove the ignores once a fixed orjson is released.
+- CI actions moved to checkout/setup-python/setup-node v7 (Node 24).
