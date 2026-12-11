@@ -30,7 +30,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.lock && pip install --no-deps -e . && pip install "pytest>=9.0.2" "pytest-asyncio>=0.26.0" pip-audit
       - run: pytest -q
-      - run: pip-audit -r requirements.lock --no-deps --disable-pip
+      # orjson 3.13.0 (via langsmith, langgraph-sdk): no upstream fix yet, recheck by 2027-01-11. Only these four IDs are ignored.
+      - run: pip-audit -r requirements.lock --no-deps --disable-pip --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
 
   secrets:
     runs-on: ubuntu-latest
