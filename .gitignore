@@ -26,3 +26,5 @@ CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
 frontend/tsconfig.tsbuildinfo
+frontend/test-results/
+frontend/playwright-report/
