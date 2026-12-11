@@ -1,30 +1,82 @@
-# Env / secrets
+# Env / secrets (empty .env.example templates stay tracked)
 .env
 **/.env
+.env.*
 !**/.env.example
 
+# Keys and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+rootkey.csv
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Local databases and vector stores
+*.db
+*.sqlite
+*.sqlite3
+chroma/
+chroma_db/
+faiss_index/
+qdrant_storage/
+
+# Dumps and backups (migrations are .py files, so no real schema file uses .sql)
+*.sql
+*.dump
+*.bak
+
+# Logs
+*.log
+npm-debug.log*
+
 # Node
+node_modules/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
-# Python
+# Environments and builds
+venv/
+.venv/
 **/.venv/
+env/
+ENV/
+dist/
+build/
+out/
+.next/
+*.egg-info/
+
+# Python caches
 **/__pycache__/
+__pycache__/
 **/.pytest_cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.eslintcache
 *.pyc
 *.pyo
 
-# IDE
-.idea/
+# Tools, IDE, OS
+.cursor/
 .vscode/
+.idea/
 *.iml
-
-# OS
+*.swp
+*.swo
 .DS_Store
+Thumbs.db
+Desktop.ini
+.impeccable/
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
+
+# Test and build artifacts
 frontend/tsconfig.tsbuildinfo
 frontend/test-results/
 frontend/playwright-report/
