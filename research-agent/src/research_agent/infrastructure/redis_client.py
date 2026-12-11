@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlparse
 
 import redis.asyncio as aioredis
 
@@ -11,7 +12,8 @@ _redis: aioredis.Redis | None = None
 
 async def connect_redis() -> None:
     global _redis
-    logger.info("Connecting to Redis at %s", settings.REDIS_URL)
+    u = urlparse(settings.REDIS_URL)  # never log the URL itself: it carries the password
+    logger.info("Connecting to Redis at %s:%s db %s", u.hostname, u.port, u.path.lstrip("/") or "0")
     _redis = aioredis.from_url(
         settings.REDIS_URL,
         encoding="utf-8",
