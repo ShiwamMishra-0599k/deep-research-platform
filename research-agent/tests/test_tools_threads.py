@@ -174,3 +174,48 @@ async def test_nearby_places_tries_next_overpass_mirror(monkeypatch):
     monkeypatch.setattr(tools.httpx, "AsyncClient", Client)
     out = await tools.nearby_places.coroutine("CP mirror test", "hospital")
     assert posted[:2] == list(tools._OVERPASS_URLS[:2]) and "City Hospital" in out
+
+
+async def test_nearby_places_falls_back_to_nominatim_when_overpass_is_down(monkeypatch):
+    """Every Overpass mirror answers 200 with an HTML error page (seen live): use Nominatim."""
+    gets = []
+
+    class Resp:
+        def __init__(self, data=None):
+            self._d = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            if self._d is None:
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+            return self._d
+
+    class Client:
+        def __init__(self, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, **k):
+            gets.append(k)
+            if "viewbox" in k["params"]:
+                assert k["headers"]["User-Agent"] and k["params"]["bounded"] == 1
+                return Resp([{"lat": "12.92", "lon": "77.64", "name": "Sowbhagya Fuel Station"}])
+            return Resp([{"lat": "12.9352", "lon": "77.6245", "display_name": "Koramangala"}])
+
+        async def post(self, url, **k):
+            return Resp(None)
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(tools.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(tools.asyncio, "sleep", no_sleep)
+    out = await tools.nearby_places.coroutine("Koramangala fallback test", "fuel")
+    assert "PLACE|Sowbhagya Fuel Station|12.92|77.64" in out and len(gets) == 2

@@ -81,3 +81,6 @@
 - **Not proven:** a Leaflet map. `nearby_places` returned 0 results ("map service unavailable"), so no map block rendered. CSP verified separately: both `tile.openstreetmap.org` and `a.tile.openstreetmap.org` load, an unlisted host is blocked. Investigate `nearby_places` before launch.
 - Prod compose bug fixed: auto-assigned IP collided with Caddy's fixed IP; `ip_range` added.
 - Tests: backend 43, agent 59.
+
+## 2026-12-12 - Map fix: nearby_places Nominatim fallback
+Cause: public Overpass mirrors were down (overpass-api.de timed out; kumi.systems and private.coffee returned HTTP 200 with an HTML "open64 ... osm3s_osm_base" error page; z.overpass-api.de 502 at capacity). Nominatim geocoding, User-Agent and SSRF guard were fine. Fix: when all mirrors fail, a bounded Nominatim search (1 req/s respected) supplies the places. Test with mocked OSM responses added. Leaflet rendering in the browser still to be seen live.

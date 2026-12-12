@@ -257,6 +257,44 @@ _OSM_TAGS: dict[str, str] = {
 }
 
 
+async def _nominatim_nearby(lat: float, lon: float, kind: str, radius_m: int) -> dict | None:
+    """Overpass-shaped result from Nominatim's bounded search (shortcut: a box, not a circle, max 15 hits)."""
+    import math
+
+    await asyncio.sleep(1.1)  # Nominatim policy: at most 1 request per second
+    dlat = radius_m / 111000
+    dlon = dlat / max(math.cos(math.radians(lat)), 0.01)
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={
+                    "q": kind.replace("_", " "),
+                    "format": "jsonv2",
+                    "limit": 15,
+                    "bounded": 1,
+                    "viewbox": f"{lon - dlon},{lat + dlat},{lon + dlon},{lat - dlat}",
+                },
+                headers={"User-Agent": "LumenResearchAgent/1.0"},
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+    except Exception as e:
+        logger.warning("Nominatim fallback failed: %s", e)
+        return None
+    return {
+        "elements": [
+            {
+                "type": "node",
+                "lat": float(r["lat"]),
+                "lon": float(r["lon"]),
+                "tags": {"name": r.get("name") or ""},
+            }
+            for r in rows
+        ]
+    }
+
+
 @tool
 async def nearby_places(place: str, place_type: str, radius_meters: int = 3000) -> str:
     """Find nearby places of a given type around a location using OpenStreetMap.
@@ -314,6 +352,9 @@ out body center 15;
                     break
                 except Exception as e:
                     logger.warning("Overpass %s failed: %s", url, e)
+        if osm_data is None:
+            # Public Overpass mirrors are often down: fall back to a bounded Nominatim search.
+            osm_data = await _nominatim_nearby(lat, lon, tag_val, radius_meters)
         if osm_data is None:
             return "The map service is busy right now. Do not retry; tell the user nearby search is unavailable."
 
