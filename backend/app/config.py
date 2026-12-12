@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # Rate limits and cost caps
     query_per_minute: int = 5
     query_per_day: int = 50
-    global_query_per_day: int = 500
+    global_query_per_day: int = 2  # all users combined, per UTC day: bounds the Anthropic spend
     register_per_hour_per_ip: int = 5
     login_per_minute_per_ip: int = 10
     login_fail_per_15min_per_email_ip: int = 10

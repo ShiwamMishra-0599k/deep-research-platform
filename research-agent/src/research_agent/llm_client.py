@@ -224,3 +224,20 @@ def build_chat_model(role: str = "writer") -> KimiChat:
     s = get_settings()
     fb = _make(s, s.FALLBACK_MODEL, role, reasoning=False, fallback=None) if s.FALLBACK_MODEL else None
     return _make(s, s.MAIN_MODEL, role, reasoning=True, fallback=fb)
+
+
+def anthropic_enabled(s) -> bool:
+    return bool(s.ANTHROPIC_API_KEY)
+
+
+def build_anthropic(s, model: str, max_tokens: int = 4096):
+    """Claude chat model. Retries stay low so a failing call cannot multiply spend."""
+    from langchain_anthropic import ChatAnthropic
+
+    return ChatAnthropic(
+        model=model,
+        api_key=s.ANTHROPIC_API_KEY,
+        max_tokens=max_tokens,  # no temperature: Claude 5.5 rejects non-default values
+        max_retries=2,
+        timeout=s.LLM_TIMEOUT_SECONDS,
+    )

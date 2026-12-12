@@ -6,7 +6,7 @@ import logging
 from openai import AsyncOpenAI
 
 from ..config import get_settings
-from ..llm_client import build_chat_model, nvidia_enabled
+from ..llm_client import anthropic_enabled, build_anthropic, build_chat_model, nvidia_enabled
 from .schemas import FollowUp
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,14 @@ async def generate_follow_ups(
     )
     messages = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user_msg}]
 
-    if nvidia_enabled(settings):
+    if anthropic_enabled(settings):
+        # Haiku; the system prompt already demands a JSON object, and the parser below enforces it.
+        llm = build_anthropic(settings, settings.ANTHROPIC_SUB_MODEL, max_tokens=256)
+        content = (await llm.ainvoke(messages)).content
+        if isinstance(content, list):  # Claude returns text blocks
+            content = "".join(b.get("text", "") for b in content if isinstance(b, dict))
+        content = content[content.find("{") : content.rfind("}") + 1]
+    elif nvidia_enabled(settings):
         llm = build_chat_model("checker").bind(response_format={"type": "json_object"})
         content = (await llm.ainvoke(messages)).content
     else:

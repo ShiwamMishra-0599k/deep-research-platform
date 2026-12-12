@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     CHECKER_EFFORT: str = "low"
     CHECKER_MAX_TOKENS: int = 512
 
+    # LLM — Anthropic (paid; used first when a key is set). Cost is bounded by the backend's
+    # GLOBAL_QUERY_PER_DAY cap, not by this flag. Sonnet answers, Haiku does sub-agent work and follow-ups.
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MAIN_MODEL: str = "claude-sonnet-5-5"
+    ANTHROPIC_SUB_MODEL: str = "claude-haiku-5-5"
+
     # Paid models (any non ":free" OpenRouter model, and OpenAI) are refused unless this is true.
     ALLOW_PAID_MODELS: bool = False
 

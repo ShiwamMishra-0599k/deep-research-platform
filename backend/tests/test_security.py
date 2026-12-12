@@ -161,6 +161,9 @@ def test_query_rate_limited_per_user(client, user, monkeypatch):
         return
         yield
 
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "global_query_per_day", 500)  # isolate the per-user limit
     monkeypatch.setattr("app.routers.research._owned", lambda *a: MagicMock(title="t"))
     monkeypatch.setattr("app.routers.research.stream_research", no_stream)
     monkeypatch.setattr("app.routers.research.SessionLocal", MagicMock())
@@ -180,6 +183,12 @@ def test_stream_error_does_not_leak_details(client, user, monkeypatch):
     h = {"Authorization": f"Bearer {issue_token(user)}"}
     r = client.post(f"/api/conversations/{uuid.uuid4()}/query", json={"query": "q"}, headers=h)
     assert "secret internal detail" not in r.text and "ref " in r.text
+
+
+def test_global_cap_defaults_to_two_per_day():
+    from app.config import Settings
+
+    assert Settings.model_fields["global_query_per_day"].default == 2
 
 
 def test_global_daily_cap(client, monkeypatch):

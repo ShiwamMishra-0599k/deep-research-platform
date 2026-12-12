@@ -6,7 +6,7 @@ import logging
 
 from langchain_openai import ChatOpenAI
 
-from research_agent.llm_client import build_chat_model, nvidia_enabled
+from research_agent.llm_client import anthropic_enabled, build_anthropic, build_chat_model, nvidia_enabled
 from langgraph.graph.state import CompiledStateGraph
 
 from research_agent.agent.tools import (
@@ -91,25 +91,43 @@ async def get_agent() -> CompiledStateGraph:
                     "deepagents package not found. Run: uv sync"
                 ) from e
 
+            tools = [
+                web_search,
+                read_webpage,
+                wiki_search,
+                nearby_places,
+                latest_news,
+                get_stock_price,
+                get_forex_rate,
+                get_crypto_price,
+            ]
+            kwargs = {}
+            if anthropic_enabled(settings):
+                # Overriding the built-in "general-purpose" sub-agent makes every delegated task run on Haiku.
+                kwargs["subagents"] = [
+                    {
+                        "name": "general-purpose",
+                        "description": "Delegate a focused research sub-task (search, read pages, gather facts).",
+                        "system_prompt": _RESEARCH_SYSTEM_PROMPT,
+                        "tools": tools,
+                        "model": build_anthropic(settings, settings.ANTHROPIC_SUB_MODEL),
+                    }
+                ]
             _agent = create_deep_agent(
                 model=model,
                 system_prompt=_RESEARCH_SYSTEM_PROMPT,
-                tools=[
-                    web_search,
-                    read_webpage,
-                    wiki_search,
-                    nearby_places,
-                    latest_news,
-                    get_stock_price,
-                    get_forex_rate,
-                    get_crypto_price,
-                ],
+                tools=tools,
+                **kwargs,
             )
             logger.info("Deep Agent initialized")
     return _agent
 
 
-def _build_model() -> ChatOpenAI:
+def _build_model():
+    if anthropic_enabled(settings):
+        logger.info("Using Anthropic main model: %s", settings.ANTHROPIC_MAIN_MODEL)
+        return build_anthropic(settings, settings.ANTHROPIC_MAIN_MODEL)
+
     if nvidia_enabled(settings):
         logger.info("Using NVIDIA model: %s", settings.MAIN_MODEL)
         return build_chat_model("writer")
