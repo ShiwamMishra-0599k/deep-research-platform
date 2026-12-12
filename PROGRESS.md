@@ -68,3 +68,16 @@
 - Local clone was shallow, so my earlier "full history" scan only saw 15 commits. Now unshallowed (57 commits); gitleaks on all refs gives the same 7 findings CI reported. All 7 are test values, a placeholder password or an empty key, in old commits on other branches. Added their 7 exact fingerprints (with reasons) to `.gitleaksignore`; no path or rule ignores. The hardcoded placeholder `POSTGRES_PASSWORD` exists only on `release-readiness/ci-validation`; our `ci.yml` already generates secrets with `openssl rand`.
 - orjson 3.13.0 (via langsmith and langgraph-sdk) has four advisories, PYSEC-2026-4403 to 4406. OSV shows every release from 3.11.5 to 3.13.0 is hit by at least one, and PyPI has nothing newer. **No upstream fix yet, recheck by 2027-01-11.** The agent `pip-audit` step ignores exactly these four IDs and nothing else (comment in `ci.yml`). Remove the ignores once a fixed orjson is released.
 - CI actions moved to checkout/setup-python/setup-node v7 (Node 24).
+
+## 2026-12-12 — M5 files written
+- Added `deploy/Caddyfile` (HSTS, CSP, body limit 1 MB, SSE flush), `frontend/Dockerfile.prod`, `docker-compose.prod.yml` (only Caddy publishes 80/443; `FORWARDED_ALLOW_IPS` = Caddy's fixed 172.28.0.2), `deploy/backup.sh` (30-day retention), `docs/DEPLOY.md`.
+- `docker compose config` and `caddy validate` pass. Not yet run on a real VM.
+- Still open in M5: free SMTP relay, nightly dump + restore test, SSL Labs/securityheaders (all need the live VM and domain).
+
+## 2026-12-12 — Anthropic models, 2 queries/day cap, prod stack proven locally
+- Agent uses Claude when `ANTHROPIC_API_KEY` is set in `research-agent/.env`: Sonnet 5.5 main, Haiku 5.5 for the sub-agent (overrides deepagents' built-in `general-purpose`) and follow-ups. NVIDIA/OpenRouter stay as fallback without a key. No `temperature` is sent: Claude 5.5 rejects non-default values (first live query failed on this before any API call; test added).
+- Backend `GLOBAL_QUERY_PER_DAY` defaults to 2 (all users combined, UTC day, counted per attempt, so a failed query still uses a slot). Compose passes it through.
+- Prod stack run locally (`DOMAIN=localhost`, Mailpit, throwaway secrets, via Playwright on installed Chrome because Chrome blocks Caddy's internal cert): sign-up, verify, sign-in OK; one query streamed progress events through Caddy and rendered an answer with zero console/CSP errors; agent log shows Sonnet 5.5 and HTTP 200 from api.anthropic.com. Stack brought down.
+- **Not proven:** a Leaflet map. `nearby_places` returned 0 results ("map service unavailable"), so no map block rendered. CSP verified separately: both `tile.openstreetmap.org` and `a.tile.openstreetmap.org` load, an unlisted host is blocked. Investigate `nearby_places` before launch.
+- Prod compose bug fixed: auto-assigned IP collided with Caddy's fixed IP; `ip_range` added.
+- Tests: backend 43, agent 59.

@@ -38,12 +38,12 @@
 - [x] `/ponytail-review` clean
 
 ## M5 Deployed
-- [ ] Caddyfile (TLS, HSTS, CSP, headers, body limit)
+- [x] Caddyfile (TLS, HSTS, CSP, headers, body limit)
 - [ ] Free SMTP relay for prod (Brevo free / Gmail app password): set `SMTP_*`, `MAIL_FROM`, `APP_BASE_URL`; SPF/DKIM on the domain
-- [ ] Backups keep deleted data at most 30 days (Privacy Policy promise)
-- [ ] Set backend `FORWARDED_ALLOW_IPS` to Caddy's address (never `*`)
-- [ ] `docker-compose.prod.yml`; only 80/443 open
-- [ ] Oracle Always Free VM setup doc
+- [x] Backups keep deleted data at most 30 days (Privacy Policy promise)
+- [x] Set backend `FORWARDED_ALLOW_IPS` to Caddy's address (never `*`)
+- [x] `docker-compose.prod.yml`; only 80/443 open
+- [x] Oracle Always Free VM setup doc
 - [ ] Nightly `pg_dump`; restore tested
 - [ ] SSL Labs A, securityheaders A
 
