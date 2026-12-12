@@ -1,0 +1,117 @@
+# Prod stack: `docker compose -f docker-compose.prod.yml --env-file .env up -d --build`.
+# Only Caddy publishes ports (80/443). Postgres, Redis, agent and backend stay on the internal network.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lumen
+      POSTGRES_USER: lumen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumen -d lumen"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  research-agent:
+    build: ./research-agent
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    env_file: [./research-agent/.env]
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY in .env}
+      PORT: 8004
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
+      OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free}
+      ALLOW_PAID_MODELS: "false"  # $0 guard: not overridable in prod
+      HOME: /tmp
+    networks: [internal]
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://lumen:${POSTGRES_PASSWORD}@postgres:5432/lumen
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      RESEARCH_AGENT_URL: http://research-agent:8004
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      GLOBAL_QUERY_PER_DAY: ${GLOBAL_QUERY_PER_DAY:-2}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRATION_MINUTES: 60
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:?set DOMAIN in .env}
+      FORWARDED_ALLOW_IPS: 172.28.0.2  # Caddy's fixed address below; never "*"
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD in .env}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      APP_BASE_URL: https://${DOMAIN}
+    networks: [internal]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      research-agent:
+        condition: service_healthy
+
+  caddy:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    # Dockerfile.prod holds the node build + static files; Caddyfile is mounted so edits need no rebuild.
+    image: lumen-caddy
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      internal:
+        ipv4_address: 172.28.0.2
+    depends_on: [backend]
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          ip_range: 172.28.0.128/25  # auto-assigned IPs stay clear of Caddy's fixed 172.28.0.2
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
